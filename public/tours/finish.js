@@ -21,6 +21,24 @@ export function filterSurface(gl, target) {
     Math.min(coarse ? 2 : 4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
 }
 
+// The garden cutouts were matted against white. Remove the pale fringe
+// and premultiply before mip generation so distant leaves retain their colour.
+// Keep the original atlas intact for the software rasterizer.
+export function foliagePixels(source) {
+  const pixels=source.slice();
+  for(let i=0;i<pixels.length;i+=4) {
+    const a=pixels[i+3]/255;
+    if(a===1)continue;
+    const edge=Math.min(1, (1-a)*1.58);
+    for(let c=0;c<3;c++){
+      const v=pixels[i+c];
+      const leaf=Math.max(0,v-(c===2?134:174)*edge);
+      pixels[i+c]=Math.round(leaf*a);
+    }
+  }
+  return pixels;
+}
+
 const suns = [[.325,.53,-.91], [.19,1,-.24], [-.58,.49,-.83], [-.58,.49,-.83]];
 
 // Pack slope xy, perceptual roughness and a tileable noise field. All are
@@ -70,6 +88,7 @@ function surfaceAtlas(gl, source, detail, collection) {
 
 export const solar = `
  uniform vec3 sunlight;
+ uniform vec4 wallMirror; // x plane, inward normal, centre height, centre z
  vec3 sunSpace(vec3 point){
    vec3 p=point-vec3(0.,2.,3.);
    vec3 u=normalize(cross(vec3(0,1,0),sunlight));
@@ -79,13 +98,14 @@ export const solar = `
 `;
 
 export const vertexFinish = `
- if(options.w>2.5){
+ if(options.w>2.5 && options.w<3.5){
    bool opaqueSurface=layer!=21 && layer<26 && !(layer==23 && !collection);
    gl_Position=opaqueSurface ? vec4(sunSpace(pos),1.) : vec4(3.,3.,3.,1.);
    return;
  }
  if(layer==36) a+=normalize(eye-a)*.095;
- if(options.w>1.5) a.z=2.*frontPlane-a.z;
+ if(options.w>3.5) a.x=2.*wallMirror.x-a.x;
+ else if(options.w>1.5) a.z=2.*frontPlane-a.z;
  else if(options.w>.5) a.y=-a.y;
 `;
 export const fragmentFinish = `
@@ -210,7 +230,7 @@ export const fragmentFinish = `
        float variation=texture(surfaces,vec3(coords*.026,0.)).a-.5;
        rgb*=1.+.024*variation+.009*(surf.a-.5);
      }
-     if(grade.z>.5 && options.w<.5 && eye.z>0. && abs(world.y)<.029 && n.y>.98 && (stone||wood)){
+     if(wallMirror.y==0. && grade.z>.5 && options.w<.5 && eye.z>0. && abs(world.y)<.029 && n.y>.98 && (stone||wood)){
        vec2 uv=gl_FragCoord.xy/viewport+slopes*.014;
        vec3 bounce=textureLod(mirror,uv,1.25+3.3*rough).rgb;
        rgb=mix(rgb,bounce,(.064+.16*grazing)*(1.-.66*rough)*smoothstep(0.,.6,eye.z));
@@ -237,8 +257,16 @@ export const fragmentFinish = `
  }
 `;
 export const fragmentStart = `
- if(options.w>2.5){col=vec4(1.);return;}
- if(options.w>1.5 && world.z>frontPlane-.01 && layer!=21)discard;
+ if(options.w>3.5){
+   if((world.x-wallMirror.x)*wallMirror.y<.002 && layer!=21) discard;
+ } else if(options.w>2.5){col=vec4(1.);return;}
+ if(options.w<.5 && wallMirror.y!=0. && abs(world.x-wallMirror.x)<.00065 &&
+    (collection ? (abs(world.y-wallMirror.z)<.406 && abs(world.z-wallMirror.w)<(wallMirror.y>0.?.281:.271))
+                : distance(world.yz,wallMirror.zw)<.263)){
+   col=vec4(textureLod(mirror,gl_FragCoord.xy/viewport,0.).rgb*vec3(.956,.98,.972),1.);
+   return;
+ }
+ if(options.w>1.5 && options.w<2.5 && world.z>frontPlane-.01 && layer!=21)discard;
  if(options.w>.5 && options.w<1.5 && world.y<.028 && layer!=21)discard;
  if(layer==36){
    vec2 uv=gl_PointCoord-.5;
@@ -286,7 +314,7 @@ function effects(h,collection){
 
 export function finish(gl,program,collection){
   const uniform=name=>gl.getUniformLocation(program,name);
-  const u=Object.fromEntries(["grade","sunlight","options","frontPlane","viewport","enhanced"].map(k=>[k,uniform(k)]));
+  const u=Object.fromEntries(["wallMirror","grade","sunlight","options","frontPlane","viewport","enhanced"].map(k=>[k,uniform(k)]));
   for(const [key,unit] of [["mirror",5],["surfaces",6],["sunMap",7]])gl.uniform1i(uniform(key),unit);
   gl.uniform1f(u.frontPlane,collection?.07:0);
   const mirror=gl.createTexture(), depth=gl.createRenderbuffer(), reflection=gl.createFramebuffer();
@@ -309,9 +337,11 @@ export function finish(gl,program,collection){
   gl.bindTexture(gl.TEXTURE_2D,mirror);
   configure();
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-  let previous,extras,base,idx,lamps,dirty,mw,mh;
+  let previous,extras,base,idx,lamps,dirty,mw,mh,aksara,basinZ;
   return {
     load(h,vb,mode,on){
+      aksara=collection && h.plan.id==="aksara";
+      basinZ=collection ? 0 : h.plan.Y+.432;
       dirty=h.mesh!==previous||idx!==mode;
       if(!previous)surfaceAtlas(gl,h.mat,h.detail,collection);
       if(h.mesh!==previous)extras=effects(h,collection);
@@ -341,9 +371,18 @@ export function finish(gl,program,collection){
         gl.bindTexture(gl.TEXTURE_2D,sun);
       }
       dirty=false;
-      if(!lightDevice){
+      // Reuse the reflection target, never pay for two reflection passes.
+      const roundMirror=!collection && c.y<2.96 && c.x>1.56 && c.x<2.813 &&
+        c.z>basinZ-.54 && c.z<basinZ+1.413;
+      const bath=roundMirror || (aksara && c.z>3.64 && c.z<5.94 &&
+        (c.floor===0 ? c.x>-.234 && c.x<.71 : c.x>.67 && c.x<1.718));
+      if(roundMirror)gl.uniform4f(u.wallMirror,2.813,-1,1.61,basinZ);
+      else if(bath && c.floor===0)gl.uniform4f(u.wallMirror,-.234,1,1.51,4.9);
+      else if(bath)gl.uniform4f(u.wallMirror,1.718,-1,4.76,5.13);
+      else gl.uniform4f(u.wallMirror,0,0,0,0);
+      if(!lightDevice || bath){
         gl.activeTexture(gl.TEXTURE5);
-        const divisor=c.studio ? 3 : 4;
+        const divisor=bath ? (lightDevice?2:1.25) : c.studio ? 3 : 4;
         const width=Math.max(1,Math.floor(w/divisor)),height=Math.max(1,Math.floor(h/divisor));
         if(mw!==width || mh!==height){
           mw=width;mh=height;
@@ -359,7 +398,7 @@ export function finish(gl,program,collection){
         gl.bindFramebuffer(gl.FRAMEBUFFER,reflection);
         gl.viewport(0,0,mw,mh);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        pass(c.z<0?2:1);
+        pass(bath?4:c.z<0?2:1);
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
         gl.bindTexture(gl.TEXTURE_2D,mirror);
         gl.generateMipmap(gl.TEXTURE_2D);

@@ -1,4 +1,4 @@
-// Check that all four optional captures still match the current room and lens.
+// Check that all optional captures still match the current room and lens.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -41,9 +41,10 @@ for (let i=0; i<nv; i++) {
 for (const panel of [1,2,3,4,5,6,7]) assert.ok(cloth.has(panel),'Missing textile '+panel);
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<.0001, String(a)+' != '+String(b));
-for (const [key, width, offset, fov] of [
+for (const [key, width, offset, fov, target=room] of [
   ['full',1920,0,room.fov], ['compact',960,0,room.fov],
   ['left',1280,-.2,84], ['right',1280,.2,84],
+  ...plan.rooms.filter(r=>r.kind==='Interior' && r!==room).map(r=>[r.id,1024,0,r.fov,r]),
 ]) {
   const base = 'aksara-' + key;
   const color = read(base + '.webp'), compressed = read(base + '.wgs');
@@ -56,11 +57,11 @@ for (const [key, width, offset, fov] of [
   assert.equal(meta.height,height);
   assert.equal(grid.readUInt16LE(4),width);
   assert.equal(grid.readUInt16LE(6),height);
-  near(grid.readFloatLE(8),room.x+offset*Math.cos(room.yaw));
-  near(grid.readFloatLE(12),room.y);
-  near(grid.readFloatLE(16),room.z-offset*Math.sin(room.yaw));
-  near(grid.readFloatLE(20),room.yaw);
-  near(grid.readFloatLE(24),room.pitch);
+  near(grid.readFloatLE(8),target.x+offset*Math.cos(target.yaw));
+  near(grid.readFloatLE(12),target.y);
+  near(grid.readFloatLE(16),target.z-offset*Math.sin(target.yaw));
+  near(grid.readFloatLE(20),target.yaw);
+  near(grid.readFloatLE(24),target.pitch);
   near(grid.readFloatLE(28),height*.5/Math.tan(fov*Math.PI/360));
   let points=0, z=0;
   for(let i=0;i<width*height;i++) {

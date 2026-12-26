@@ -1,3 +1,4 @@
+import { stairSurface, stairStep } from "./walk.mjs";
 import { ambience as makeAmbience } from "../audio.js";
 import { fetchHouse, renderer as createRenderer } from "./engine.js";
 
@@ -112,9 +113,16 @@ function planSvg(fi, { mini = false, here = roomIndex } = {}) {
   }
   const pad = mini ? 0.2 : 0.35;
   const extra = mini ? 0 : 0.55;
+  const street=mini && fi===0 && meta.id==="aksara" && meta.rooms[here]?.kind==="Eksterior";
+  if (street) {
+    const [left,right,front]=meta.floors[fi].bounds;
+    minX=left; maxX=right; minZ=front;
+  }
   const vbX = minX - pad, vbY = -(maxZ + pad);
   const vbW = maxX - minX + pad * 2, vbH = maxZ - minZ + pad * 2 + extra;
   let body = "";
+  if(street)
+    body='<rect x="-10.6" y="5.3" width="21.2" height="6.15" fill="#c5bdb0"/>';
   for (const r of placed) {
     const idx = r.roomId ? meta.rooms.findIndex((x) => x.id === r.roomId) : -1;
     const active = idx === here;
@@ -140,7 +148,7 @@ function planSvg(fi, { mini = false, here = roomIndex } = {}) {
     body += `<line x1="${x1}" y1="${-z1}" x2="${x2}" y2="${-z2}" stroke="#244247" stroke-width="${mini ? 0.075 : 0.09}" stroke-linecap="square"/>`;
   for (const [x1, z1, x2, z2] of plan.doors || [])
     body += `<line x1="${x1}" y1="${-z1}" x2="${x2}" y2="${-z2}" stroke="${mini ? "#f7efe2" : "#f3eadb"}" stroke-width="${mini ? 0.1 : 0.125}"/>`;
-  if (!mini) body += `<text x="${((minX + maxX) / 2).toFixed(2)}" y="${(pad - minZ + 0.14).toFixed(2)}" text-anchor="middle" font-size=".2" class="plan-micro" fill="#8d7c68">JALAN</text>`;
+  if (!mini && fi===0) body += `<text x="${((minX + maxX) / 2).toFixed(2)}" y="${(pad - minZ + 0.14).toFixed(2)}" text-anchor="middle" font-size=".2" class="plan-micro" fill="#8d7c68">JALAN</text>`;
   if (mini) {
     const r = meta.rooms[here] || { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
     body += `<g id="planMarker" transform="translate(${r.x},${-r.z})"><circle r=".25" fill="#fbf4e9" opacity=".65"/><circle r=".17" fill="#173a3e" stroke="#fff9ed" stroke-width=".06"/></g>`;
@@ -169,6 +177,17 @@ function applyMeta() {
   dotsFloor = -1;
 }
 
+function walkingZone() {
+  if(!live || auto || id!=="aksara")return "";
+  const {x,z}=camera;
+  if(currentFloor===0 && z< -5.3 && (z> -10.8 || Math.abs(x)>.4)) return "Jalan depan";
+  if(currentFloor===0 && z>6.03) return "Taman Belakang";
+  if(currentFloor===0 && Math.abs(x)>3 && z>0) return "Samping Rumah";
+  const h=walkHeight(x,z);
+  if(h>0 && h<meta.floors[1].y)return "Tangga";
+  if(currentFloor===1 && z>3.1 && z<4.185 && x<1.89)return "Selasar";
+  return "";
+}
 function updateHud() {
   soundLevel();
   if (!meta) return;
@@ -178,8 +197,9 @@ function updateHud() {
   $("#roomKind").textContent = meta.floors.length > 1
     ? `${r.kind} · ${floor.short || floor.label}`
     : r.kind;
-  $("#roomName").textContent = r.name;
-  $("#roomBlurb").textContent = r.blurb || "";
+  const zone=walkingZone();
+  $("#roomName").textContent = zone || r.name;
+  $("#roomBlurb").textContent = zone ? "" : (r.blurb || "");
   if (dotsFloor !== currentFloor || $("#dots").children.length !== list.length) buildDots();
   $$("#dots [data-room]").forEach((b) => b.setAttribute("aria-current", +b.dataset.room === roomIndex ? "true" : "false"));
   $$("#floors button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.floor === currentFloor ? "true" : "false"));
@@ -243,7 +263,9 @@ function syncDetail() {
   studio.hidden=!supported;
   const checked=String(camera.studio);
   if (studio.getAttribute("aria-checked")!==checked) studio.setAttribute("aria-checked",checked);
-  camera.suite=id==="aksara" && live && meta.rooms[roomIndex]?.id==="kamar-utama";
+  const room=meta.rooms[roomIndex];
+  camera.detailRoom=id==="aksara" && live && room?.kind==="Interior" &&
+    Math.hypot(camera.x-room.x,camera.z-room.z)<2.75 ? room.id : null;
 }
 studio.addEventListener("click", () => {
   enhanced=!enhanced;
@@ -253,6 +275,7 @@ studio.addEventListener("click", () => {
 function renderNow(time = 3) {
   if (!view || !meta) return;
   syncDetail();
+  camera.floor=currentFloor;
   view.draw(camera, camera.fov || 55, true, time);
   lastPaint = performance.now();
   if (live && !auto) updateMarker();
@@ -438,27 +461,44 @@ const insideBlock = (i, x, z) => {
   const R = 0.16;
   return !!q && x > q[0] - R && x < q[2] + R && z > q[1] - R && z < q[3] + R;
 };
-const allowed = (x, z) => {
-  const floor = meta.floors[currentFloor];
+const allowed = (x, z, level=currentFloor) => {
+  const floor = meta.floors[level];
   const b = floor.bounds;
   const R = 0.16;
   if (x < b[0] + R || x > b[1] - R || z < b[2] + R || z > b[3] - R) return false;
   const blocks = floor.blocks || [];
   for (let i = 0; i < blocks.length; i++) {
-    if (ghost.has(i)) continue;
+    if (level===currentFloor && ghost.has(i)) continue;
     const q = blocks[i];
     if (x > q[0] - R && x < q[2] + R && z > q[1] - R && z < q[3] + R) return false;
   }
   return true;
 };
+function walkHeight(x,z) {
+  return meta.id==="aksara" ? stairSurface(x,z,currentFloor,meta.floors[1].y) : meta.floors[currentFloor].y;
+}
+function stepTo(x,z) {
+  const next=meta.id==="aksara" ? stairStep(camera,currentFloor,x,z,meta.floors[1].y) : currentFloor;
+  if(next===null || !allowed(x,z,next)) return 0;
+  const amount=Math.hypot(camera.x-x,camera.z-z);
+  camera.x=x;
+  camera.z=z;
+  if(next!==currentFloor){
+    currentFloor=next;
+    ghost.clear();
+    roomIndex=meta.rooms.findIndex(r=>r.id===(next?"kerja":"tamu"));
+    updateHud();
+  }
+  return amount;
+}
 function move(dx, dz) {
   const n = Math.ceil(Math.hypot(dx, dz) / 0.04);
   if (!n) return 0;
   let length = 0;
   for (let j = 0; j < n; j++) {
     const x = camera.x + dx / n, z = camera.z + dz / n;
-    if (allowed(x, camera.z)) { length += Math.abs(x - camera.x); camera.x = x; }
-    if (allowed(camera.x, z)) { length += Math.abs(z - camera.z); camera.z = z; }
+    length+=stepTo(x,camera.z);
+    length+=stepTo(camera.x,z);
   }
   if (length > 0 && ghost.size) {
     ghost = new Set([...ghost].filter((i) => insideBlock(i, camera.x, camera.z)));
@@ -476,7 +516,13 @@ function trackRoom() {
       if (idx >= 0) { found = idx; break; }
     }
   }
-  if (found < 0 && currentFloor === 0) found = 0;
+  if (found < 0 && currentFloor === 0) {
+    const outside=camera.z<.06 || camera.z>5.99 || Math.abs(camera.x)>3;
+    if(outside) found=0;
+    else found=camera.x>.75 && camera.z>2.8 ? 2 : 1;
+  }
+  if(found<0 && currentFloor===1 && meta.id==="aksara")
+    found=meta.rooms.findIndex(r=>r.id===(camera.x>1.88?"baca":"kerja"));
   if (found >= 0 && found !== roomIndex) {
     roomIndex = found;
     updateHud();
@@ -518,11 +564,11 @@ function walk(dt) {
     changed = true;
     if (goal && Math.hypot(goal.x - camera.x, goal.z - camera.z) < 0.1) goal = null;
     const street=clamp((-camera.z-2)/8.95,0,1);
-    camera.y = meta.floors[currentFloor].y + 1.58 + street*.27;
+    camera.y = walkHeight(camera.x,camera.z) + 1.58 + street*.27;
     const facade = cameraFromRoom(meta.rooms[0]);
     camera.shift=street*facade.shift;
     if(roomIndex===0) camera.fov=facade.fov*street + (1-street)*Math.max(69,facade.fov);
-    if (trackRoom()) changed = true;
+    if (!trackRoom() && $("#roomName").textContent!==(walkingZone()||meta.rooms[roomIndex].name)) updateHud();
   }
   return changed;
 }
@@ -537,7 +583,22 @@ function clickToWalk(clientX, clientY) {
   let dz = fwd[2] + right[2] * nx * asp * th + up[2] * ny * th;
   const l = Math.hypot(dx, dy, dz);
   dx /= l; dy /= l; dz /= l;
-  const planeY = meta.floors[currentFloor].y;
+  // Intersect the incline as well as the flat floor, including taps
+  // above the horizon on the higher treads of the return flight.
+  if(meta.id==="aksara" && camera.x<.4 && camera.z>1.9 && camera.z<5.9){
+    for(let r=.16;r<4;r+=.035){
+      const x=camera.x+r*dx,z=camera.z+r*dz;
+      if(x< -2.73 || x>-.575 || z<3.54 || z>5.72) continue;
+      const height=walkHeight(x,z);
+      // The two flights use different collision maps on either side of the turn.
+      const landing=x< -1.984 && z<4.49 ? 1 : 0;
+      if(camera.y+r*dy <= height+.06 && allowed(x,z,landing)){
+        goal={x,z};
+        return;
+      }
+    }
+  }
+  const planeY = walkHeight(camera.x,camera.z);
   if (Math.abs(dy) < 0.02) return;
   const t = (planeY - camera.y) / dy;
   if (t < 0.15 || t > 11) return;
@@ -650,7 +711,9 @@ function openInfo() {
       <li><b>Berjalan</b>W A S D atau tombol panah. Di layar sentuh, gunakan joystick di kiri bawah.</li>
       <li><b>Melihat sekitar</b>Seret layar atau gerakkan tetikus. Ketuk lantai untuk berjalan ke titik yang diizinkan.</li>
       <li><b>Suasana</b>Tombol waktu di kanan atas mengubah cahaya pagi, siang, sore, malam, dan lampu rumah.</li>
-      <li><b>Pindah ruang</b>Gunakan titik ruang, panah sebelumnya/berikutnya, denah, atau tombol lantai untuk rumah bertingkat.</li>
+      <li><b>Naik tangga</b>Dari ruang tamu, cari tangga di sebelah pintu kamar mandi. Belok kiri dua kali di bordes untuk mencapai lantai atas.</li>
+      <li><b>Keliling rumah</b>Pintu kamar mandi bergeser saat Anda mendekat. Dari carport, ikuti jalan setapak di samping rumah menuju taman belakang.</li>
+      <li><b>Pindah ruang</b>Pilih ruangan di denah atau gunakan tombol lantai.</li>
       <li><b>Tur otomatis</b>Tekan tombol tur untuk berkeliling otomatis. Tekan spasi untuk menjeda, lalu ambil alih kapan pun.</li>
       <li><b>Kembali</b>Esc menutup pengaturan, keluar dari tur otomatis, lalu kembali ke sampul. Pilih Katalog untuk rumah lain.</li>
     </ul>

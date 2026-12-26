@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import {
-  Vector3 as V,
+  Vector3 as V, Vector2, LatheGeometry, TubeGeometry, CatmullRomCurve3,
   Euler,
   Quaternion,
   BoxGeometry,
@@ -353,7 +353,7 @@ function structure() {
   box(2.02, 0.05, 0.069, 1.83, 0.1, 0.016, ash);
   for (let x of [-1.38, 1.46]) for (let z of [B * 0.49, B * 1.51]) spot(x, z, 1.56);
   spot(1.52, 0.53, 0.6);
-  spot(2.23, D - 0.92, 2.34);
+  spot(2.23, D - 0.92, 2.06);
   lamp(2.22, 1.81, D - 1.04, 0.28, 0.62, 0, [1, 0.945, 0.85]);
   // daylight inside
   for (let [x, z, p] of [
@@ -370,16 +370,24 @@ function books(x, y, z, count = 3) {
   for (let j = 0; j < count; j++) {
     let m = flat(pick(["d9b993", "fcf7e2", "5c6151", "764837", "45453d"])),
       a = rnd() * 0.29 - 0.14;
-    box(x, y + 0.019, z, 0.194, 0.034, 0.257, m, a);
-    box(x + 0.003, y + 0.019, z, 0.195, 0.024, 0.242, cream, a);
+    // The text block is inset from both cloth covers, with a raised spine.
+    for(const h of [.002,.033])box(x,y+h,z,.194,.004,.257,m,a);
+    box(x,y+.0175,z,.182,.027,.245,cream,a);
+    const sx=x-.094*cos(a),sz=z+.094*sin(a);
+    box(sx,y+.0175,sz,.007,.031,.254,m,a);
+    for(const line of [-.092,.092])
+      box(sx-.004*cos(a)+line*sin(a),y+.0175,sz+.004*sin(a)+line*cos(a),.002,.027,.003,gold,a);
+    box(x,y+.0354,z,.058,.001,.121,mat(3,"e4d6ba"),a);
+    for (let k=-1;k<2;k++)
+      box(x+.009*k*cos(a),y+.036,z-.009*k*sin(a),.002,.001,k===1?.04:.074,dark,a);
     y += 0.035;
   }
 }
 function vase(x, y, z, s, m = cream) {
-  cyl(x, y + 0.045 * s, z, 0.064 * s, 0.09 * s, m, 0.094 * s);
-  cyl(x, y + 0.124 * s, z, 0.094 * s, 0.07 * s, m, 0.04 * s);
-  cyl(x, y + 0.173 * s, z, 0.04 * s, 0.032 * s, m);
-  cyl(x, y + 0.19 * s, z, 0.034 * s, 0.004, dark);
+  const profile=[[.053,0],[.066,.008],[.085,.038],[.093,.073],[.088,.10],[.074,.12],
+    [.043,.143],[.031,.161],[.033,.186],[.035,.19],[.026,.19],[.025,.155]];
+  mesh(new LatheGeometry(profile.map(([r,h])=>new Vector2(r*s,h*s)),20),x,y,z,m);
+  cyl(x,y+.154*s,z,.025*s,.002,dark);
 }
 // Flat ink and leaves need a silhouette, not a hidden second ellipsoid.
 function oval(x, y, z, ry, rz, roll, m, s = 1) {
@@ -401,14 +409,14 @@ function leaf(x, y, z, s, angle, m) {
     [0, 0],
     [0.27, -1],
     [0.27, 1],
-    [0.66, -0.81],
-    [0.66, 0.81],
+    [0.66, -.94],
+    [0.66, .94],
     [1, 0],
   ]) {
     const p = new V(x, y, z)
-      .addScaledVector(direction, along * 0.115 * s)
-      .addScaledVector(across, 0.025 * side * s);
-    p.y += s * (along * 0.037 + 0.013 * sin(PI * along));
+      .addScaledVector(direction, along * 0.142 * s)
+      .addScaledVector(across, 0.036 * side * s);
+    p.y += s * (along * .048 + .022 * sin(PI * along) - .008*Math.abs(side));
     vertex(
       p,
       normal
@@ -604,7 +612,9 @@ function living() {
     let a = (j * 2 * PI) / 27;
     bar(tx + 0.22 * cos(a), 0.022, c + 0.22 * sin(a), tx + 0.2 * cos(a), 0.36, c + 0.2 * sin(a), 0.012, teak);
   }
-  cyl(tx, 0.367, c, 0.37, 0.044, marble, 0.37, 40);
+  const rim=[[.001,0],[.357,0],[.367,.004],[.37,.012],[.37,.033],[.366,.041],
+    [.358,.045],[.29,.045],[.21,.045],[.13,.045],[.056,.045],[.001,.045]];
+  mesh(new LatheGeometry(rim.map(p=>new Vector2(...p)),40),tx,.345,c,marble);
   books(tx, 0.39, c - 0.11, 2);
   vase(tx, 0.39, c + 0.133, 0.84, flat("5c5a47"));
   sprig(tx, 0.53, c + 0.133, 0.69, 7);
@@ -678,7 +688,13 @@ function kitchen() {
   box(0.792, 0.379, z, 1.473, 0.752, 0.55, woodV);
   for (let j = 0; j < 4; j++) {
     box(0.235 + j * 0.365, 0.414, z - 0.29, 0.355, 0.706, 0.037, j < 2 ? mat(3, "99a28a") : woodV);
-    box(0.235 + j * 0.365, 0.714, z - 0.32, 0.209, 0.018, 0.024, dark);
+    const x=.235+j*.365,front=j<2?mat(3,"99a28a"):woodV;
+    for(const side of [-1,1]){
+      box(x+side*.156,.414,z-.312,.037,.706,.012,front);
+      box(x,.414+side*.333,z-.312,.275,.04,.012,front);
+      bar(x+side*.073,.714,z-.31,x+side*.073,.714,z-.342,.006,dark);
+    }
+    bar(x-.09,.714,z-.342,x+.09,.714,z-.342,.008,dark);
   }
   // Cut out the sink instead of drawing a stack of flat plates on the worktop.
   const steel = flat("888985"),
@@ -704,16 +720,20 @@ function kitchen() {
   box(0.782, 2.354, D - 0.246, 1.36, 0.016, 0.047, dark);
   glow(() => box(0.782, 2.344, D - 0.246, 1.322, 0.006, 0.031, flat("fff1cd")));
   lamp(0.8, 2.298, D - 0.311, 0.52, 1.02, 1);
-  bar(0.448, 0.86, z + 0.223, 0.448, 1.178, z + 0.223, 0.016, black);
-  bar(0.448, 1.178, z + 0.223, 0.448, 1.178, z + 0.03, 0.016, black);
-  bar(0.448, 1.178, z + 0.03, 0.448, 1.105, z + 0.03, 0.016, black);
+  const curve = new CatmullRomCurve3([[.863,.223],[1.08,.223],[1.166,.19],[1.191,.121],
+    [1.155,.054],[1.087,.035]].map(([y,dz])=>new V(.448,y,z+dz)));
+  mesh(new TubeGeometry(curve,18,.014,8),0,0,0,black);
+  cyl(.448,1.077,z+.035,.018,.036,black);
+  cyl(.448,1.056,z+.035,.016,.007,rim);
   box(1.127, 0.865, z, 0.628, 0.035, 0.393, black);
   for (let x of [0.987, 1.268]) {
     cyl(x, 0.89, z, 0.11, 0.013, flat("696964"));
     cyl(x, 0.899, z, 0.095, 0.012, black);
     cyl(x, 0.901, z - 0.157, 0.027, 0.033, ash);
   }
-  cyl(1.261, 0.97, z, 0.108, 0.139, cream, 0.12);
+  const enamel=[[.088,.905],[.103,.912],[.11,.929],[.116,1.034],[.119,1.042]];
+  mesh(new LatheGeometry(enamel.map(([r,h])=>new Vector2(r,h)),26),1.261,0,z,cream);
+  cyl(1.261,1.04,z,.121,.009,rim,.121,28);
   cyl(1.261, 1.05, z, 0.124, 0.021, walnut);
   cyl(1.261, 1.076, z, 0.04, 0.039, dark);
   for (let e of [-1, 1]) box(1.261 + e * 0.134, 1.03, z, 0.072, 0.021, 0.041, dark);
@@ -828,7 +848,7 @@ function bathroom() {
     cyl(1.718, 1.482, D - 0.196 - i * 0.151, 0.021, 0.025, black);
   }
   soft(2.558, 0.535, D - 0.205, 0.397, 0.674, 0.22, white, 0.052);
-  cyl(2.558, 0.89, D - 0.204, 0.035, 0.01, ash);
+  cyl(2.558, 0.876, D - 0.204, 0.035, 0.01, ash);
   ball(2.558, 0.263, D - 0.427, 0.219, 0.182, 0.307, white, 0, 0, 0, 24);
   soft(2.558, 0.408, D - 0.45, 0.442, 0.022, 0.531, ash, 0.011, 0, 0, 0, (p) => {
     const u = max(0, (-p.z - 0.08) / 0.192);
@@ -844,18 +864,26 @@ function bathroom() {
   box(2.701, 0.611, Y + 0.432, 0.333, 0.398, 0.502, woodV);
   block(2.7, Y + 0.432, 0.326, 0.5);
   const basinZ = Y + 0.432;
-  box(2.68, 0.816, basinZ, 0.414, 0.071, 0.51, white, 0, 0, 0, 72);
-  for (const side of [-1, 1]) {
-    soft(2.68 + side * 0.179, 0.859, basinZ, 0.057, 0.082, 0.508, white, 0.021);
-    soft(2.68, 0.859, basinZ + side * 0.227, 0.322, 0.082, 0.055, white, 0.014);
-  }
-  cyl(2.68, 0.853, basinZ, 0.026, 0.004, ash, 0.026, 22);
+  soft(2.68,.819,basinZ,.414,.038,.515,marble,.012);
+  const china=[[.001,0],[.075,0],[.104,.012],[.129,.037],[.141,.076],[.143,.103],
+    [.142,.112],[.132,.112],[.124,.076],[.108,.048],[.082,.028],[.023,.017],[.001,.017]];
+  mesh(new LatheGeometry(china.map(p=>new Vector2(...p)),36),2.646,.838,basinZ,white);
+  cyl(2.646,.857,basinZ,.022,.005,ash,.022,18);
   for (const height of [0.534, 0.711]) box(2.526, height, basinZ, 0.018, 0.164, 0.49, oak);
   bar(2.502, 0.746, basinZ - 0.11, 2.502, 0.746, basinZ + 0.11, 0.009, gold);
   for (const s of [-1, 1])
     bar(2.502, 0.746, basinZ + 0.105 * s, 2.527, 0.746, basinZ + 0.105 * s, 0.006, gold);
-  box(2.806, 0.966, Y + 0.432, 0.047, 0.172, 0.046, black);
-  box(2.75, 1.05, Y + 0.432, 0.123, 0.033, 0.041, black);
+  const spout=new CatmullRomCurve3([[2.826,.844],[2.826,1.027],[2.814,1.094],
+    [2.755,1.12],[2.695,1.104],[2.67,1.049]].map(([x,y])=>new V(x,y,basinZ)));
+  mesh(new TubeGeometry(spout,16,.012,8),0,0,0,gold);
+  cyl(2.826,.848,basinZ,.024,.021,gold);
+  cyl(2.669,1.044,basinZ,.015,.023,gold);
+  bar(2.826,.959,basinZ,2.826,.959,basinZ+.036,.011,gold);
+  bar(2.826,.956,basinZ+.034,2.81,1.022,basinZ+.034,.006,gold);
+  // Task light above the mirror, shielded toward the viewer.
+  box(2.808,1.974,basinZ,.124,.027,.392,dark);
+  glow(()=>box(2.789,1.958,basinZ,.063,.007,.357,white));
+  lamp(2.726,1.911,basinZ,.25,.46,1);
   cyl(2.843, 1.61, Y + 0.432, 0.278, 0.031, black, 0.278, 32, 0, PI / 2);
   cyl(2.822, 1.61, Y + 0.432, 0.263, 0.018, flat("b2beb9"), 0.263, 32, 0, PI / 2);
 }

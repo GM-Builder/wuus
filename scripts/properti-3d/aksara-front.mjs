@@ -1,7 +1,8 @@
 // Aksara • elevations in metres. Street faces -Z, plot 8 × 15 m.
-import { S, M, mat, flat, box, block, lamp, glow, noShadow, shrub, plantLayer,
+import { S, M, mat, flat, box, block, lamp, glow, noShadow, shrub, bar,
   frangipani, bigTree, palm, rnd } from "./kit.mjs";
 
+import { leaf } from "./furniture.mjs";
 const iron = flat("292723");
 const timber = ["ddaa76","ce9567","d9a170","d59c6a"].map(c => mat(2,c,1.6,true));
 const slab=(x,y,z,w,h,d,m,density=0)=>box(x,y,z,w,h,d,m,0,0,0,density);
@@ -31,12 +32,13 @@ function elevation() {
     slab(x,4.654,-.755,.046,3.15,.141,timber[(i*7)%4],19);
   }
   noShadow(()=>{
-    for(let i=0;i<22;i++) {
-      const x=-2.815+i*.157;
-      shrub(x,3.62,-.63,.36+rnd()*.25,.22+rnd()*.17,i%4===0?5:1,.85);
-      const drop=.12+.53*Math.pow(.5+.5*Math.sin(i*1.75),3)+rnd()*.13;
-      plantLayer(x,3.724,-.979,.25+rnd()*.15,-drop,1,.02,.85,i%2===0);
-      plantLayer(x,3.78,-.985,.23,-drop*.74,5,-.06,.91);
+    for(let i=0;i<14;i++) {
+      const x=-2.68+i*.237;
+      shrub(x,3.64,-.642,.315,.31+.045*Math.sin(i),1,.84);
+      const drop=.126+.284*(.5+.5*Math.cos(i*1.44));
+      bar(x,3.716,-.77,x,3.68,-.968,.005,M.olive);
+      bar(x,3.68,-.968,x,3.68-drop,-.996,.004,M.olive);
+      for(let j=0;j<7;j++)leaf(x,3.68-j*drop/7,-.97-j*.004,Math.PI+(j%2?1:-1),.086,.031,-.075,j%3?M.olive:flat("728247"));
     }
   });
   // Limestone end pier, staggered joints and stone lintel over the entrance.
@@ -83,6 +85,7 @@ function garden() {
     slab(x,.648,2.60,.17,1.85,15,M.exteriorWhite,14);
     slab(x,1.58,2.6,.19,.042,15,M.limestone);
     block(x,2.60,.17,15);
+    block(side*7.42,2.6,6.75,15);
     // Quiet adjoining volumes, set back behind the garden boundary.
     slab(side*8,2.48,3.57,6.48,5.49,6.4,M.exteriorWhite,11);
     slab(side*8,5.25,3.48,6.84,.22,6.94,M.limestone,11);
@@ -97,26 +100,56 @@ function garden() {
   slab(0,.68,10.1,8.05,1.95,.16,M.exteriorWhite,14);
   block(0,10.1,8,.17);
   noShadow(()=>{
-    frangipani(-3.29,-3.41,1.39,.32);
+    frangipani(-3.16,-2.69,1.18,.29);
+    for(let j=0;j<7;j++){
+      const z=-4.21+j*.635;
+      shrub(-3.587,.28,z,.695,.739+.037*rnd(),1,.78);
+      shrub(-2.567,.28,z,.568,.337+.04*rnd(),5,.91);
+    }
+    slab(3.77,-.016,-2.254,.262,.30,3.749,M.limestone);
+    slab(3.77,.134,-2.254,.222,.011,3.698,M.soil);
+    block(3.77,-2.254,.262,3.749);
+    for(let i=0;i<8;i++){
+      for(let j=0;j<11;j++){
+        const a=j*2.4+.7*i;
+        leaf(3.77,.136,-3.87+i*.459,a,.148-.008*j,.034,.137+.026*j+.028*Math.sin(i+j),j%2?M.olive:flat("658048"));
+      }
+    }
     for(let j=0;j<11;j++){
-      const z=-4.39+j*.402;
-      shrub(-3.59,.28,z,.81,.83+.44*rnd(),j%3?1:5,.78);
-      shrub(-3.02,.28,z,.75,.46+rnd()*.28,3,.95);
-      shrub(-2.45,.28,z,.53,.36+rnd()*.15,5,.91);
-      shrub(3.78,-.20,z,.66,.83+rnd()*.63,j%3?1:5,.77);
+      const x=-3.47+j*.694;
+      shrub(x,-.26,9.412,.99,1.27+.07*rnd(),1,.81);
+      shrub(x,-.26,8.91,.703,.619+.042*rnd(),3,.9);
     }
-    for(let j=0;j<12;j++){
-      const x=-3.76+j*.674;
-      shrub(x,-.26,7.39,.96,1+rnd()*.43,j%2?7:3,.91);
-      shrub(x,-.26,9.14,1.3,1.21+rnd(),1,.79);
+    for(let j=0;j<13;j++)slab(3.417,-.254,-.021+j*.598,.621,.071,.535,M.paving);
+    for(let j=0;j<9;j++)slab(3.393-j*.601,-.254,7.94,.547,.071,.57,M.paving);
+    block(0,9.375,7.9,1.52);
+    block(1.91,7.05,2.15,.84);
+    slab(0,-.238,-12.26,47,.12,1.31,M.paving);
+    slab(0,.171,-14.1,47,.907,.23,M.limestone);
+    for(const side of [-1,1]){
+      slab(side*13.6,-.217,-2.427,18.93,.119,4.894,M.cementWall);
+      for(const x of [5.4,10.8,16.2]){
+        slab(side*x,.116,-3.04,1.84,.655,1.55,M.limestone);
+        slab(side*x,.454,-3.04,1.71,.027,1.42,M.soil);
+        for(const offset of [-.51,0,.51])shrub(side*x+offset,.466,-3.13,.71,.65,5,.92);
+        bigTree(side*x,-3,3.4,4.6,0,.44,side>0);
+      }
+      for(const x of [7.8,15.2]){
+        slab(x*side,1.615,-11.985,.097,3.702,.097,iron);
+        slab(x*side,3.437,-11.62,.102,.085,.812,iron);
+        glow(()=>slab(x*side,3.399,-11.428,.075,.017,.321,M.glowWarm));
+      }
     }
+    for(let j=-16;j<=16;j++)shrub(j,-.26,-13.691,1.18,1.41+.073*rnd(),1,.78);
+    for (const x of [-13,-9,9,13])bigTree(x,-14.5,6.1,7.9,0,.12,x>0);
     bigTree(-2.8,9.7,3.4,4.2,0,.12,false);
     palm(2.87,9.34,1.24,2,true);
     // The trees across the street also appear in the glass.
+    slab(0,-.155,-13.16,37,.22,.474,M.soil);
     for(const x of [-3.7,.7,4.2]) bigTree(x,-13.1,5.4,7.1,8,.03,x<0);
     for(const side of [-1,1]){
       palm(side*5.3,7.7,1.34,2,true);
-      bigTree(side*6.46,-1.56,4.2,6.24,side>0?0:8,.35,side>0);
+
     }
   });
 }

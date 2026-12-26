@@ -92,19 +92,33 @@ export function bindCapture(gl,program,compact,invalidate) {
     }
   }
   upload(null);
-  let loaded=false,pending=false,failed=false;
-  return enabled=>{
-    if(!enabled)failed=false;
-    if(enabled && !loaded && !pending && !failed) {
-      pending=true;
-      source(compact?'compact':'full').then(data=>{
-        try {
+  // Keep only one colour/depth pair resident. An obsolete load must never
+  // overwrite the current room when switching floors or skipping tour stops.
+  let active=null, wanted=null, loading=false, failed=null;
+  async function refresh() {
+    if(loading || !wanted || wanted===active || wanted===failed) return;
+    const key=wanted;
+    loading=true;
+    try {
+      const data=await source(key);
+      try {
+        if(wanted===key) {
           upload(data);
-          loaded=true;
+          active=key;
           invalidate();
-        } finally { data.image.close(); }
-      }).catch(()=>{failed=true;}).finally(()=>{pending=false;});
+        }
+      } finally { data.image.close(); }
+    } catch {
+      failed=key;
+    } finally {
+      loading=false;
+      if(wanted!==key) refresh();
     }
-    gl.uniform1i(ready,enabled && loaded ? 1 : 0);
+  }
+  return room=>{
+    wanted=room==="kamar-utama" ? (compact?"compact":"full") : room;
+    if(!wanted)failed=null;
+    if(wanted!==active)refresh();
+    gl.uniform1i(ready,wanted && active===wanted ? 1 : 0);
   };
 }

@@ -23,9 +23,9 @@ Sebelum rilis, pastikan izin komersial dan redistribusi untuk kode dasar, model,
 
 ## Rumah Aksara 72/120
 
-Katalog memuat Aksara, Nara dan dua tipe Sela. Keempat model lain disimpan di luar direktori publik sampai selesai ditinjau. Gunakan `/tur/rumah-aksara/72-120` untuk membuka Aksara. Denah memiliki dua lantai, tiga kamar tidur, dua kamar mandi dan sudut baca. Gunakan pemilih lantai untuk berpindah tingkat.
+Katalog memuat Aksara, Nara dan dua tipe Sela. Keempat model lain disimpan di luar direktori publik sampai selesai ditinjau. Gunakan `/tur/rumah-aksara/72-120` untuk membuka Aksara. Denah memiliki dua lantai, dua kamar tidur, dua kamar mandi, ruang kerja terbuka dan sudut baca. Naiki tangga dari ruang tamu atau gunakan pemilih lantai.
 
-Gambar konsep fasad dan interior dibuat dengan ImageGen. Model dibangun ulang dengan geometri terukur. Empat bahan hasil ImageGen ada dalam `source/aksara-material.png`. Tekstur dipisahkan menjadi empat lapisan untuk WebGL2. Lihat [detail kamar utama](AKSARA-CYCLES.md) untuk pengaturan Cycles dan format kedalaman WGS. Poster berasal dari penampil interaktif. Langit, taman dan penampil cadangan memakai aset dasar yang disebut di bagian hak penggunaan.
+Gambar konsep fasad dan interior dibuat dengan ImageGen. Model dibangun ulang dengan geometri terukur. Empat bahan hasil ImageGen ada dalam `source/aksara-material.png`. Tekstur dipisahkan menjadi empat lapisan untuk WebGL2. Lihat [detail sembilan sudut interior](AKSARA-CYCLES.md) untuk pengaturan Cycles dan format kedalaman WGS. Poster berasal dari penampil interaktif. Langit, taman dan penampil cadangan memakai aset dasar yang disebut di bagian hak penggunaan.
 
 ### Membuat ulang
 

@@ -2,7 +2,7 @@
 
 26 Desember 2026 · Contoh desain
 
-Berlaku untuk Rumah Nara dua lantai, Rumah Sela 36/72 dan Rumah Sela 30/60. Acuan tampilan jarak dekat adalah [kamar utama Aksara](AKSARA-CYCLES.md#standar-sementara-wuus-properti). Untuk Aruna, Kana, Laras, Aksara dan Loka, tinjau ulang bentuk bangunan, denah dan proporsi perabot sebelum menerapkan standar ini ke seluruh rumah.
+Berlaku untuk Rumah Nara dua lantai, Rumah Sela 36/72 dan Rumah Sela 30/60. Acuan tampilan jarak dekat adalah [kamar utama Aksara](AKSARA-CYCLES.md#standar-sementara-wuus-properti). Untuk Aruna, Kana, Laras dan Loka, tinjau ulang bentuk bangunan, denah dan proporsi perabot sebelum menerapkan standar ini ke seluruh rumah.
 
 ## Patokan saat meninjau model
 
@@ -21,7 +21,7 @@ Bandingkan dari sudut yang sama pada pagi, siang, sore, malam, dengan lampu meny
 
 - `nara.mjs` membuat geometri tiga tipe. `soft-finish.mjs` menyesuaikan lebar ranjang, memakai geometri kain dan sandaran dari `aksara-suite.mjs` serta bantal dari `furniture.mjs`. Tandai lapisan bawah kain sebelum membentuk lipatan agar keliman tidak ikut terpotong.
 - Hitung cahaya pada geometri akhir dengan 112 sampel. Saring cahaya baur dan lampu di permukaan masing-masing. Pertahankan kanal sinar langsung agar bayangan kusen tetap terbaca. Pakai `compact-mesh.mjs` sesudah menghitung cahaya. Pertahankan rentang titik tiap pintu geser sebagai satu bagian.
-- `house-materials.js`, `view.js`, `lighting.js` dan cabang `HOUSE_NORMALS` di `finish.js` menangani bahan tiga model. Permukaan lengkung menyimpan arah normal pada koordinat cahaya yang kosong. Penampil hemat membersihkannya sebelum menggambar. Bahan kayu memakai tekstur bersama `koleksi/aksara-walnut.webp` dengan sisi 1536 atau 768 piksel di memori. Pertahankan modul `koleksi/aksara-materials.js` dan teksturnya bila menyusun ulang koleksi.
+- `house-materials.js`, `view.js`, `lighting.js` dan cabang `HOUSE_NORMALS` di `finish.js` menangani bahan tiga model. Permukaan lengkung menyimpan arah normal pada koordinat cahaya yang kosong. Penampil hemat membersihkannya sebelum menggambar. Bahan kayu memakai tekstur bersama `koleksi/aksara-walnut.webp` dengan sisi 1536 atau 768 piksel di memori. Materi plester, batu dan kain memakai pemuat bersama di `surface-layers.js`. Pertahankan `koleksi/aksara-surfaces.webp` saat menyusun ulang koleksi. Periksa juga arah pantulan pada cermin bundar, cekungan keramik wastafel dan tepi daun di depan latar terang.
 - Detail tinggi dapat dipilih pada perangkat WebGL 2. Mode standar tetap menjadi pilihan awal. Jika WebGL 2 tidak tersedia, penampil hemat menjalankan geometri yang sama. Jika model gagal dimuat, denah tetap dapat menampilkan gambar tiap ruang.
 - Sela dan Nara memakai cahaya yang dihitung sebelumnya dan bahan interaktif. Data warna dan kedalaman hasil Cycles untuk sudut kamar Aksara hanya berlaku bagi kamera serta geometri asalnya. Bila diperlukan, buat data khusus untuk tiap sudut baru.
 

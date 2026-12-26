@@ -12,7 +12,7 @@ export function floorMesh(mesh, floor, entry) {
     const k=i*11,x=verts[k],y=verts[k+1],z=verts[k+2];
     hidden[i]=floor===0
       ? y>3.28 && z>.34 && z<5.84 && verts[k+10]===9 && verts[k+5]<-.5
-      : y>.01 && y<2.91 && z>.33 && z<5.8 && x> -1.853 && x<2.85;
+      : !(x<-.4 && z>3.59) && y>.01 && y<2.91 && z>.33 && z<5.8 && x> -1.853 && x<2.85;
   }
   let count=0;
   for(let i=0; i<len; i+=3) {

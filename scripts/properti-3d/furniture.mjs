@@ -1,7 +1,8 @@
 // Reusable, original furniture and interior details for the 2026 WUUS homes.
+import { LatheGeometry, Vector2, PlaneGeometry, TubeGeometry, CatmullRomCurve3, Vector3 } from "three";
 import {
   S, M, mat, box, soft, ball, cyl, bar, torus, mesh, block, withGroup,
-  flat, rnd, pick, glow, lamp, BoxGeometry,
+  flat, pick, glow, lamp, BoxGeometry,
 } from "./kit.mjs";
 const { sin, cos, PI, min, max, sqrt } = Math;
 
@@ -44,16 +45,17 @@ export function linenPillow(x,y,z,w,h,d,m,ry,rx,nx=30,ny=22) {
   }
 }
 
-export function rug(x, z, w, d, ry = 0, m = M.linenSand, border = M.terracotta, y = 0) {
+export function rug(x, z, w, d, ry = 0, m = M.linenSand, border = M.terracotta, y = 0, textile) {
   withGroup(x, z, ry, () => {
-    soft(0, y + 0.014, 0, w, 0.022, d, m, 0.006);
+    if(textile) textile(0,y+.014,0,w,.022,d,31,29,m,()=>{},2);
+    else soft(0, y + .014, 0, w, .022, d, m, .006);
     for (const s of [-1, 1]) {
       box(0, y + 0.028, s * (d / 2 - 0.055), w - 0.08, 0.004, 0.022, border);
       box(s * (w / 2 - 0.055), y + 0.028, 0, 0.022, 0.004, d - 0.08, border);
     }
-    for (const lr of [-1, 1]) for (let j = 0; j < Math.floor(w / 0.16); j++) {
-      const xx = -w / 2 + 0.08 + j * 0.16;
-      box(xx, y + 0.011, lr * (d / 2 + 0.03), 0.018, 0.01, 0.055, m);
+    for (const side of [-1,1]) {
+      box(0,y+.026,side*(d/2-.089),w-.17,.003,.007,border);
+      box(side*(w/2-.089),y+.026,0,.007,.003,d-.17,border);
     }
   });
 }
@@ -80,15 +82,26 @@ export function sofa(x, z, w, d, ry = 0, opts = {}) {
     const seatW = (w - armW * 2 - 0.014 * (seat - 1)) / seat;
     for (let i = 0; i < seat; i++) {
       const sx = -w / 2 + armW + seatW / 2 + i * (seatW + 0.014);
-      soft(sx, baseY + 0.158, -0.076, seatW, 0.178, d - 0.17, fabric, 0.052);
-      soft(sx, baseY + 0.426, d / 2 - 0.21, seatW, 0.422, 0.216, fabric, 0.082, 0, 0.16);
+      if(opts.upholstery) {
+        opts.upholstery(sx,baseY+.158,-.076,seatW,.178,d-.17,fabric,.051,6);
+        opts.upholstery(sx,baseY+.43,d/2-.204,seatW,.431,.206,fabric,.076,6,.16);
+      } else {
+        soft(sx, baseY + .158, -.076, seatW, .178, d-.17, fabric, .052);
+        soft(sx, baseY + .426, d/2-.21, seatW, .422, .216, fabric, .082, 0,.16);
+      }
     }
     soft(0, baseY + 0.295, d / 2 - 0.05, w - 2 * armW, 0.52, 0.118, fabric, 0.04);
     for (const s of [-1, 1]) {
-      soft(s * (w / 2 - armW / 2), baseY + 0.16, 0.01, armW, 0.52, d - 0.01, fabric, 0.055);
+      if(opts.upholstery) opts.upholstery(s*(w/2-armW/2),baseY+.16,.01,armW,.52,d-.01,fabric,.061,6);
+      else soft(s * (w / 2 - armW / 2), baseY + 0.16, 0.01, armW, 0.52, d - 0.01, fabric, 0.055);
       if (style === "low") {
         box(s * (w / 2 - armW / 2), baseY + 0.43, 0.01, armW + 0.025, 0.035, d - 0.04, M.walnut);
       }
+    }
+    if(opts.upholstery){
+      if(accent)linenPillow(-w/2+armW+seatW*.35,baseY+.427,d/2-.42,.361,.354,.152,accent,.14,.26,16,14);
+      if(accent2)linenPillow(w/2-armW-seatW*.4,baseY+.406,d/2-.405,.305,.323,.141,accent2,-.18,.24,16,14);
+      return;
     }
     if (accent) pillow(-w / 2 + armW + seatW * 0.34, baseY + 0.422, d / 2 - 0.409, 0.36, 0.36, 0.135, accent, 0.14, 0.26, 0.07);
     if (accent2) pillow(w / 2 - armW - seatW * 0.4, baseY + 0.399, d / 2 - 0.405, 0.3, 0.32, 0.12, accent2, -0.18, 0.24, -0.07);
@@ -192,6 +205,25 @@ export function desk(x, z, ry = 0, opts = {}) {
   });
 }
 
+// Turned stoneware and swept rails keep a continuous profile at close range.
+function turned(x,y,z,profile,m,scale=1,segments=24) {
+  mesh(new LatheGeometry(profile.map(([r,h])=>new Vector2(r*scale,h*scale)),segments),x,y,z,m);
+}
+function tube(points,r,m,n=14) {
+  const path=new CatmullRomCurve3(points.map(p=>new Vector3(...p)));
+  mesh(new TubeGeometry(path,n,r,8),0,0,0,m);
+}
+function faucet(x,y,z,m) {
+  cyl(x,y+.009,z,.03,.018,m,.026);
+  cyl(x,y+.071,z,.021,.11,m);
+  bar(x,y+.106,z,x+.046,y+.106,z,.012,m);
+  bar(x+.044,y+.106,z,x+.044,y+.192,z,.006,m);
+  tube([[x,y+.116,z],[x,y+.254,z],[x,y+.322,z-.032],[x,y+.342,z-.089],
+        [x,y+.321,z-.146],[x,y+.263,z-.17]],.014,m,18);
+  cyl(x,y+.248,z-.17,.018,.039,m);
+  cyl(x,y+.227,z-.17,.014,.004,M.ink);
+}
+
 export function kitchenRun(x, z, ry, w, opts = {}) {
   const {
     y = 0, d = 0.61, h = 0.88, base = M.sage, baseDeep = M.sageDeep, front = M.oakLight,
@@ -201,24 +233,39 @@ export function kitchenRun(x, z, ry, w, opts = {}) {
   withGroup(x, z, ry, () => {
     block(0, 0, w, d);
     box(0, y + 0.055, 0.03, w - 0.03, 0.11, d - 0.08, M.black);
-    box(0, y + 0.49, 0, w, 0.76, d - 0.04, base);
+    const cabinetH = h - (sink ? .259 : .14);
+    box(0,y+.11+cabinetH/2,0,w,cabinetH,d-.04,baseDeep);
     const dw = w / doors;
     for (let i = 0; i < doors; i++) {
       const cx = -w / 2 + (i + 0.5) * dw;
       box(cx, y + 0.49, -d / 2 - 0.012, dw - 0.02, 0.72, 0.026, i % 2 ? base : front);
-      box(cx, y + 0.17, -d / 2 - 0.03, dw - 0.065, 0.045, 0.025, baseDeep);
-      box(cx, y + 0.76, -d / 2 - 0.034, dw - 0.13, 0.024, 0.028, handle);
+      const face=-d/2-.028;
+      for (const sign of [-1,1]) {
+        box(cx+sign*(dw/2-.036),y+.49,face,.046,.721,.012,front);
+        box(cx,y+.49+sign*.336,face,dw-.114,.048,.012,front);
+        bar(cx+sign*.079,y+.753,face,cx+sign*.079,y+.753,face-.034,.005,handle);
+      }
+      bar(cx-.099,y+.753,face-.034,cx+.099,y+.753,face-.034,.007,handle);
     }
-    soft(0, y + h, 0, w + 0.025, 0.06, d + 0.035, counter, 0.02);
+    if (!sink) soft(0, y + h, 0, w + .025, .06, d + .035, counter, .012);
     const splashTop = opts.splashTop ?? 1.56;
     box(0, y + h + 0.035 + (splashTop - h - 0.03) / 2, d / 2 - 0.02, w, splashTop - h - 0.03, 0.04, splash);
     if (sink) {
       const [sx, sw = 0.6] = Array.isArray(sink) ? sink : [sink === true ? 0 : sink, 0.6];
-      soft(sx, y + h + 0.037, -0.015, sw, 0.012, 0.4, M.steel, 0.006);
-      soft(sx, y + h + 0.043, -0.015, sw - 0.055, 0.008, 0.345, M.charcoal, 0.004);
-      bar(sx, y + h + 0.045, d / 2 - 0.12, sx, y + h + 0.31, d / 2 - 0.12, 0.017, M.brass);
-      bar(sx, y + h + 0.31, d / 2 - 0.12, sx, y + h + 0.3, d / 2 - 0.3, 0.016, M.brass);
-      bar(sx, y + h + 0.3, d / 2 - 0.3, sx, y + h + 0.24, d / 2 - 0.3, 0.014, M.brass);
+      const X=w/2+.0125,Z=d/2+.0175,r=sw/2-.023,b=.174,cz=-.038;
+      for(const sign of [-1,1]){
+        const width=X-r-sign*sx, depth=Z-b-sign*cz;
+        box(sign*(X-width/2),y+h,0,width,.06,2*Z,counter);
+        box(sx,y+h,sign*(Z-depth/2),2*r,.06,depth,counter);
+        box(sx+sign*r,y+h-.051,cz,.007,.166,2*b,M.steel);
+        box(sx,y+h-.051,cz+sign*b,2*r,.166,.007,M.steel);
+        box(sx+sign*r,y+h+.032,cz,.016,.005,2*b+.016,M.steel);
+        box(sx,y+h+.032,cz+sign*b,2*r,.005,.016,M.steel);
+      }
+      box(sx,y+h-.13,cz,2*r,.009,2*b,M.steel);
+      cyl(sx,y+h-.123,cz,.042,.006,M.ink,.042,20);
+      cyl(sx,y+h-.118,cz,.032,.006,M.chrome,.032,20);
+      faucet(sx,y+h+.03,d/2-.091,M.brass);
     }
     if (cooktop) {
       const [cx, cw = 0.62] = Array.isArray(cooktop) ? cooktop : [cooktop === true ? 0 : cooktop, 0.62];
@@ -226,6 +273,11 @@ export function kitchenRun(x, z, ry, w, opts = {}) {
       for (const zx of [-0.095, 0.095]) for (const sx of [-cw * 0.22, cw * 0.22]) {
         cyl(cx + sx, y + h + 0.047, -0.005 + zx, 0.085, 0.005, M.charcoal, 0.085, 24);
         torus(cx + sx, y + h + 0.052, -0.005 + zx, 0.061, 0.005, M.steel);
+      }
+      for(let k=0;k<4;k++){
+        const x=cx+(k-1.5)*.069;
+        cyl(x,y+h+.057,-.193,.018,.021,M.steel,.017,12);
+        box(x,y+h+.068,-.201,.003,.002,.012,M.ink);
       }
       if (hood) {
         box(cx, y + 2.04, d / 2 - 0.18, 0.48, 0.09, 0.42, M.steel);
@@ -336,10 +388,17 @@ export function diningChair(x, z, ry = 0, opts = {}) {
       soft(0, y + backH - 0.02, 0, 0.42, 0.16, 0.045, frame, 0.045, 0, 0, 0.04);
       for (let i = 0; i < 5; i++) bar(-0.14 + i * 0.07, y + seatH + 0.02, seatD / 2 - 0.02, -0.15 + i * 0.075, y + backH - 0.04, seatD / 2 - 0.025, 0.009, frame);
     } else if (style === "wishbone" || style === "cane") {
-      for (const sx of [-1, 1]) bar(sx * 0.17, y + seatH, seatD / 2 - 0.03, sx * 0.12, y + backH, seatD / 2, 0.024, frame, 0.03);
-      bar(0.12, y + backH, seatD / 2, -0.12, y + backH, seatD / 2, 0.035, frame, 0.035);
-      box(0, y + (seatH + backH) / 2 + 0.02, seatD / 2 - 0.015, 0.37, 0.28, 0.028, seatMat);
-      box(0, y + backH - 0.03, seatD / 2 - 0.015, 0.38, 0.04, 0.045, frame);
+      const rear=seatD*.5;
+      tube([[-.208,y+.712,.018],[-.195,y+backH-.045,.141],[-.128,y+backH,.201],
+        [0,y+backH+.009,.222],[.128,y+backH,.201],[.195,y+backH-.045,.141],[.208,y+.712,.018]],.021,frame,22);
+      bar(0,y+seatH-.02,rear-.04,0,y+.709,.195,.022,frame,.019);
+      for(const sign of [-1,1]){
+        bar(0,y+.699,.195,sign*.102,y+backH,.211,.018,frame,.012);
+        bar(sign*(seatW/2-.041),y+seatH-.047,-.036,sign*.207,y+.712,.018,.019,frame,.015);
+        const rail=sign*(seatW/2-.034);
+        bar(rail,y+.196,-rear+.026,rail,y+.196,rear-.026,.012,frame);
+      }
+      cyl(0,y+seatH-.079,0,.174,.026,seatMat,.18,22);
     } else {
       box(0, y + (seatH + backH) / 2 + 0.03, seatD / 2 - 0.02, seatW, backH - seatH - 0.08, 0.05, frame, 0, 0, 0);
       soft(0, y + (seatH + backH) / 2 + 0.03, seatD / 2 - 0.055, seatW - 0.09, backH - seatH - 0.18, 0.035, pad, 0.035);
@@ -363,7 +422,8 @@ export function diningSet(x, z, ry, opts = {}) {
       box(0, y + h - 0.12, 0, w * 0.72, 0.07, 0.08, legMat);
     } else {
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
-        box(sx * (w / 2 - 0.13), y + (h - 0.05) / 2, sz * (d / 2 - 0.1), 0.065, h - 0.05, 0.065, legMat);
+        bar(sx*(w/2-.065),y,sz*(d/2-.063),sx*(w/2-.109),y+h-topThick+.003,sz*(d/2-.082),.021,legMat,.037,12);
+      for (const sign of [-1,1]) box(0,y+h-topThick-.034,sign*(d/2-.082),w-.216,.07,.022,legMat);
       if (opts.stretcher) box(0, y + 0.2, 0, w - 0.3, 0.045, 0.055, legMat);
     }
     if (bench) {
@@ -395,7 +455,10 @@ export function coffeeTable(x, z, ry = 0, opts = {}) {
         const a = (i * 2 * PI) / 20;
         bar((w * 0.23) * cos(a), y + 0.07, (w * 0.23) * sin(a), (w * 0.19) * cos(a), y + h - 0.06, (w * 0.19) * sin(a), 0.013, base, 0.017, 5);
       }
-      cyl(0, y + h - 0.035, 0, w / 2, 0.065, top, w / 2, 44);
+      // Sample illumination on concentric rings so a vase only darkens its footprint.
+      const r=w/2;
+      turned(0,y+h-.067,0,[[.0001,0],[r-.012,0],[r,.008],[r,.057],[r-.009,.067],
+        [r*.84,.067],[r*.6,.067],[r*.4,.067],[r*.23,.067],[r*.095,.067],[.0001,.067]],top,1,40);
     } else {
       soft(0, y + h - 0.035, 0, w, 0.065, d, top, 0.025);
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
@@ -540,37 +603,50 @@ export function wardrobe(x, z, ry, opts = {}) {
   });
 }
 
-export function books(x, y, z, count = 3, ry = 0, w = 0.23, d = 0.3) {
-  withGroup(x, z, ry, () => {
-    let yy = y;
-    for (let j = 0; j < count; j++) {
-      const m = flat(pick(["c7a478", "eee2cb", "677465", "8c5944", "434b49", "b7825a"]));
-      const a = rnd() * 0.3 - 0.15;
-      box(0, yy + 0.019, 0, w, 0.035, d, m, a);
-      box(0.003, yy + 0.02, 0, w - 0.023, 0.03, d - 0.022, M.cream, a);
-      yy += 0.037;
-    }
+export function books(x,y,z,count=3,ry=0,w=.23,d=.3) {
+  for(let j=0;j<count;j++) withGroup(x,z,ry+.09*sin(j*4.5),()=>{
+    const m=[M.olive,M.teak,M.linenSand,M.terracotta][j%4],yy=y+j*.036;
+    for(const h of [.002,.034]) box(0,yy+h,0,w,.004,d,m);
+    box(-.005,yy+.018,0,w-.014,.028,d-.014,M.cream);
+    box(0,yy+.018,-d/2+.002,w,.031,.006,m);
+    for(const dx of [-.34,.34])box(w*dx,yy+.018,-d/2-.0015,.002,.029,.002,M.brass);
+    box(-w*.15,yy+.02,-d/2-.0015,w*.19,.004,.002,M.brass);
+    if(j===count-1)box(w/2-.002,yy+.026,d*.17,.036,.001,.012,M.terracotta);
   });
 }
-
-export function vase(x, y, z, s = 1, m = M.cream) {
-  cyl(x, y + 0.045 * s, z, 0.065 * s, 0.09 * s, m, 0.095 * s, 18);
-  cyl(x, y + 0.125 * s, z, 0.095 * s, 0.075 * s, m, 0.039 * s, 18);
-  cyl(x, y + 0.175 * s, z, 0.039 * s, 0.036 * s, m, 0.039 * s, 18);
-  cyl(x, y + 0.194 * s, z, 0.032 * s, 0.005, M.charcoal, 0.032 * s, 18);
+export function shelfBooks(x,y,z,count,row){
+  const covers=["465047","a66b4d","c9b08a","ded1b7","3f4341","7c4e38"];
+  for(let j=0;j<count;j++){
+    const h=.21+.073*(.5+.5*sin(j*2+row*1.3)),w=.031+.018*((j+row)%3)/2;
+    const m=flat(covers[(row*3+j*5)%covers.length]),cx=x+w/2;
+    box(cx,y+h/2,z,w-.006,h-.009,.17,M.cream);
+    for(const sign of [-1,1])box(cx+sign*(w/2-.0015),y+h/2,z,.003,h,.18,m);
+    box(cx,y+h/2,z-.09,w,h,.008,m);
+    for(const f of [.13,.84])box(cx,y+h*f,z-.095,w-.004,.003,.002,M.brass);
+    box(cx,y+h*.63,z-.095,.005,h*.235,.002,M.linenSand);
+    x+=w+.002;
+  }
 }
-export function sprig(x, y, z, s = 1, lim = 12, colors = ["7e8c61", "405138", "5c693d", "acac73"]) {
-  for (let i = 0; i < lim; i++) {
-    const a = i * 2.4 + rnd() * 0.6, r = (0.07 + 0.17 * rnd()) * s, h = (0.13 + rnd() * 0.34) * s;
-    const X = x + r * cos(a), Z = z + r * sin(a);
-    bar(x, y, z, X, y + h, Z, 0.0022 * s, M.sageDeep, 0.0012 * s, 4);
-    for (let j = 0; j < 3; j++) {
-      const t = (j + 2) / 4, ang = a + j * 1.5;
-      ball(
-        x + (X - x) * t + 0.025 * s * sin(ang), y + t * h + 0.016 * s,
-        z + (Z - z) * t + 0.025 * s * cos(ang), 0.021 * s, 0.006 * s, 0.047 * s,
-        flat(pick(colors)), ang, -0.51, 0, 5,
-      );
+export function vase(x,y,z,s=1,m=M.cream) {
+  turned(x,y,z,[[.047,0],[.057,.005],[.072,.024],[.085,.068],[.083,.098],
+    [.067,.124],[.038,.15],[.033,.18],[.035,.19],[.034,.194],[.028,.194],[.026,.15],[.001,.147]],m,s);
+}
+export function leaf(x,y,z,a,length,width,lift,m){
+  const g=new PlaneGeometry(1,1,2,4),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const t=.5-p.getY(i),u=p.getX(i)*2;
+    p.setXYZ(i,u*width*(.045+sin(PI*t)**.75),lift*t+length*.185*sin(t*PI)-Math.abs(u)*width*.32*sin(PI*t),length*t);
+  }
+  g.computeVertexNormals();
+  mesh(g,x,y,z,m,a);
+}
+export function sprig(x,y,z,s=1,lim=8,colors=["798755","385236","596d40","9ca35c"]) {
+  for(let i=0;i<lim;i++){
+    const a=i*2.4,r=(.067+.016*(i%5))*s,h=(.16+.073*(i%4))*s;
+    bar(x,y,z,x+r*sin(a),y+h,z+r*cos(a),.0027*s,M.sageDeep,.0013*s,5);
+    for(let j=0;j<3;j++){
+      const t=.48+.26*j;
+      leaf(x+r*sin(a)*t,y+h*t,z+r*cos(a)*t,a+(j<2?(j?1:-1):0),.096*s,.029*s,.062*s,flat(colors[(i+j)%colors.length]));
     }
   }
 }
@@ -617,13 +693,10 @@ export function vanity(x, z, ry = 0, opts = {}) {
       box(-w / 4 + i * w / 2, y + h - 0.16, -d / 2 - 0.04, 0.22, 0.022, 0.025, M.brass);
     }
     soft(0, y + h + 0.01, 0, w + 0.03, 0.055, d + 0.035, top, 0.02);
-    cyl(0, y + h + 0.1, -0.02, 0.16, 0.12, M.white, 0.2, 30);
-    cyl(0, y + h + 0.165, -0.02, 0.18, 0.018, M.white, 0.19, 30);
-    cyl(0, y + h + 0.177, -0.02, 0.135, 0.008, flat("b9c1bd"), 0.135, 24);
-    cyl(0, y + h + 0.183, -0.02, 0.025, 0.004, M.charcoal, 0.025, 12);
-    bar(0, y + h + 0.03, d / 2 - 0.1, 0, y + h + 0.38, d / 2 - 0.1, 0.018, M.brass);
-    bar(0, y + h + 0.38, d / 2 - 0.1, 0, y + h + 0.34, d / 2 - 0.26, 0.016, M.brass);
-    bar(0, y + h + 0.34, d / 2 - 0.26, 0, y + h + 0.27, d / 2 - 0.26, 0.013, M.brass);
+    turned(0,y+h+.038,-.035,[[.084,0],[.105,.009],[.126,.038],[.141,.092],[.145,.127],
+      [.144,.132],[.135,.132],[.129,.093],[.112,.054],[.079,.026],[.017,.02],[.001,.02]],M.white,1,36);
+    cyl(0,y+h+.06,-.035,.024,.005,M.chrome,.024,18);
+    faucet(0,y+h+.038,d/2-.04,M.brass);
     if (mirror) {
       const mw = mirrorW || w * 0.95, mh = mirrorH, my = y + 1.22 + mh / 2 - 0.15;
       box(0, my, d / 2 + 0.035, mw + 0.06, mh + 0.06, 0.035, M.black);

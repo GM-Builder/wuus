@@ -1,6 +1,7 @@
+import { surfaceLayers } from "./surface-layers.js";
 import { clothVertex, linenFinish } from "./linen.js";
 import { walnutTexture, surfaceSelector, houseSurface } from "./house-materials.js";
-import { filterSurface,finish,solar,vertexFinish,fragmentStart,fragmentFinish,detailRatio,lightDevice } from "./finish.js";
+import { foliagePixels,filterSurface,finish,solar,vertexFinish,fragmentStart,fragmentFinish,detailRatio,lightDevice } from "./finish.js";
 import {relight} from './lighting.js'
 const images=new Map(),cache=new Map()
 const file=async url=>{let response=await fetch(url);if(!response.ok)throw Error('Tidak dapat membuka '+url);return response}
@@ -101,8 +102,8 @@ async function glEngine(canvas,gl){
   if(layer==21)albedo=texture(sky,texuv).rgb;
   else if(layer>=26 && layer<=34){
     vec4 plant=texture(garden,vec3(texuv,float(layer-26)));
-    if(plant.a<.475)discard;
-    albedo=plant.rgb;
+    if(plant.a<.5)discard;
+    albedo=plant.rgb/plant.a;
   }else if(layer>=22){
     albedo=texture(detail,vec3(texuv,float(layer-22))).rgb;
     if(layer==23){
@@ -136,7 +137,8 @@ async function glEngine(canvas,gl){
   else gl.texImage2D(target,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
   gl.uniform1i(uniform(name),i)
  }
- await walnutTexture(gl,program,lightDevice,filterSurface)
+ await Promise.all([walnutTexture(gl,program,lightDevice,filterSurface),
+   surfaceLayers(gl,program,lightDevice,filterSurface,11)])
  const finishPass=finish(gl,program,false)
  const motionOK=!matchMedia('(prefers-reduced-motion:reduce)').matches
  let count=0,current=null,moveBedrooms
@@ -147,7 +149,7 @@ async function glEngine(canvas,gl){
   moveBedrooms=bedroomMotion(h.plan,vb,(offset,data)=>gl.bufferSubData(gl.ARRAY_BUFFER,offset*4,data))
   if(current!==mesh)gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mesh,8+vertices*44,indices),gl.STATIC_DRAW)
   if(!current){
-   texture(0,'atlas',mat,256,256,21);texture(3,'detail',detail,512,512,4);texture(4,'garden',garden,384,384,9)
+   texture(0,'atlas',mat,256,256,21);texture(3,'detail',detail,512,512,4);texture(4,'garden',foliagePixels(garden),384,384,9)
   }
   current=mesh
   texture(1,'lightmap',light,2048,2048);texture(2,'sky',skyOut,2048,1024)

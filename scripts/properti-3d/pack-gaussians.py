@@ -1,4 +1,4 @@
-"""Pack the three aligned Cycles depth/colour captures as compact Gaussian grids.
+"""Pack aligned Cycles depth/colour captures as compact Gaussian grids.
 This is direct multi-view RGB-D sampling, without neural training or borrowed assets.
 """
 import argparse, gzip, json, math, struct
@@ -9,19 +9,23 @@ import numpy as np
 parser=argparse.ArgumentParser()
 parser.add_argument('captures', type=Path)
 parser.add_argument('--dest',type=Path,default=Path(__file__).resolve().parents[2]/'public/tours/koleksi')
+parser.add_argument('--room',default='kamar-utama')
 args=parser.parse_args()
+suite=args.room=='kamar-utama'
 dest=args.dest
 dest.mkdir(parents=True,exist_ok=True)
 source=Path(__file__).resolve().parents[2]/'public/tours/koleksi'
-room=next(r for r in json.loads((source/'paksara.json').read_text())['rooms'] if r['id']=='kamar-utama')
+room=next(r for r in json.loads((source/'paksara.json').read_text())['rooms'] if r['id']==args.room)
 # Each grid represents anisotropic Gaussians in 3D. Mean = unproject(x,y,z).
 # Covariance is factored in camera ray coordinates; X/Y radii are proportional
 # to depth * pixel pitch so pixels near the viewer get finer spatial coverage.
-for name in ['full','left','right','compact']:
+for name in (['full','left','right','compact'] if suite else [args.room]):
     folder=args.captures/('full' if name=='compact' else name)
     cfg=json.loads((folder/'camera.json').read_text())
     if abs(cfg['yaw']-room['yaw'])>.00001 or abs(cfg['pitch']-room['pitch'])>.00001:
         raise ValueError('View orientation has changed')
+    if not suite and any(abs(room[k]-cfg[k])>.0001 for k in ('x','y','z','fov')):
+        raise ValueError('Camera moved, render again')
     depth=np.load(folder/'depth.npy')
     h,w=depth.shape
     image=Image.open(folder/'aksara.png')

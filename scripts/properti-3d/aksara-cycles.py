@@ -15,12 +15,14 @@ parser.add_argument('--hip',action='store_true')
 parser.add_argument('--save', action='store_true')
 parser.add_argument('--offset', type=float, default=0., help="Metres along local camera X")
 parser.add_argument('--fov', type=float, default=None, help="Vertical field of view")
+parser.add_argument('--room',default='kamar-utama')
 args=parser.parse_args()
+suite=args.room=='kamar-utama'
 out=args.out.resolve()
 out.mkdir(parents=True,exist_ok=True)
 folder=Path(__file__).resolve().parents[2]/'public/tours/koleksi'
 meta=json.loads((folder/'paksara.json').read_text())
-room=next(r for r in meta['rooms'] if r['id']=='kamar-utama')
+room=next(r for r in meta['rooms'] if r['id']==args.room)
 data=gzip.decompress((folder/'haksara.bin').read_bytes())
 nv,ni=struct.unpack_from('<II',data)
 v=np.frombuffer(data,dtype='<f4',offset=8,count=nv*11).reshape(nv,11)
@@ -87,7 +89,7 @@ fov=args.fov or room['fov']
 camera.lens=12/math.tan(math.radians(fov/2))
 eye+=right*args.offset
 camera.clip_start=.033
-s.camera=obj('Kamar utama',camera,eye)
+s.camera=obj(room['name'],camera,eye)
 s.camera.matrix_world=Matrix((right,up,-forward)).transposed().to_4x4()
 s.camera.location=eye
 # Reuse the owner-provided atlases directly. Blender image space has V up.
@@ -219,6 +221,15 @@ ti=layers[tris[:,0]]
 # Long floor, wall and ceiling faces may span the centre line of two rooms.
 local |= (ti==1)&(abs(center[:,1]-3.254)<.0002)
 local |= (ti==15)&(abs(center[:,1]-6.05)<.01)
+if not suite:
+    # Use the complete floor for window bounce, including the stair opening.
+    height=center[:,1]
+    local=((height>3.18)&(height<6.5) if room['floor'] else (height>-.2)&(height<3.26))
+    local &= (abs(center[:,0])<3.4)&(center[:,2]>-.93)&(center[:,2]<6.08)
+    # The live sliding panel is open at a bathroom viewpoint.
+    if args.room in ('kamar-mandi','mandi-atas'):
+        entry=meta['entry']
+        local &= tris[:,0]<entry['first']+entry['frontCount']
 tris=tris[((ti<=20)&local)|(ti==21)]
 families={}
 for tri in tris:
@@ -279,47 +290,62 @@ def piping(pts, radius, hexcolor, label):
     for q,xyz in zip(line.points,pts):q.co=(*point(*xyz),1.)
     path.materials.append(surface(15,tuple(x/255 for x in bytes.fromhex(hexcolor)),False))
     obj(label,path)
-for j in range(14):
-    x=-2.8+.21*j
-    piping([(x,3.254,.14),(x,3.254,3.02)],.001,'604430','Plank joint')
-for edge in (-.184,.184):
-    pts=[]
-    for q in range(161):
-        u=(q/160-.5)*1.96
-        z=-.58+edge
-        t=min(math.pi/2,max(0,abs(u)-.634)/.174)
-        baseline=3.258+.533+.179*math.cos(t)-.174-max(0,abs(u)-.634-.174*math.pi/2)
-        h=baseline+.009*(1-u*u)+.0016*math.cos(12*u+1.6*z)+.0012*math.sin(17*u-3*z)+.001*math.cos(10*edge)-.0009
-        pts.append((-1.74-z-.0025*math.sin(u*6),h,1.56+math.copysign(.634+.179*math.sin(t),u) if abs(u)>.634 else 1.56+u))
-    piping(pts,.0013,'987657','Folded runner hem')
-# Trace the actual compressed pillow perimeter in local coordinates.
-# The narrow welt catches the light without adding wrinkles across the bed.
-def pillow_welt(x,y,z,w,h,ry,rx,colour):
-    curve=[]
-    for k in range(4):
-        for q in range(56):
-            t=q/28-1.
-            u,b=((t,1.),(1.,-t),(-t,-1.),(-1.,t))[k]
-            px=u*w*.5*(1-.054*abs(b)**6+.011*math.cos(b*6)*abs(u)**3)
-            py=b*h*.5*(1-.065*abs(u)**6+.031*math.sin(u*6+x*11))
-            pz=py*math.sin(rx)
-            curve.append((-1.74-z+px*math.sin(ry)-pz*math.cos(ry),3.258+y+py*math.cos(rx),1.56+x+px*math.cos(ry)+pz*math.sin(ry)))
-    piping(curve+curve[:1],.0028,colour,'Linen welt')
-for sign in (-1,1):
-    pillow_welt(sign*.3408,.66,.786,.64468,.46,.026*sign,.24,'d4c8b6')
-    pillow_welt(sign*.32234,.609,.594,.612446,.34,-.04*sign,.34,'e8dcca')
-pillow_welt(0,.66,.401,.6248,.212,0,.23,'b49371')
-light('Daylight','SUN',(-.459,5.54,-1),7.25,(1.,.915,.809),.038,(0.,4.85,0.))
-light('Window','AREA',(-1.35,4.77,.017),91,(.72,.86,1.),1.78,(-1.64,4.05,1.69))
-light('Clerestory','AREA',(-2.91,5.93,1.63),15,(.88,.94,1.),.83,(-1.72,4.1,1.6))
-for z in (.56,2.68):
-    # The simplified shade mesh has closed ends. Model its two pools of light
-    # outside the caps to illuminate the panelling and the surface below.
-    light('Lampshade top','AREA',(-2.504,4.234,z),5.4,(1.,.645,.378),.181,(-2.782,4.528,z))
-    light('Lampshade bottom','AREA',(-2.504,4.037,z),1.85,(1.,.667,.42),.208,(-2.709,3.799,z))
-    light('Reading light','POINT',(-2.5,4.27,z),3.7,(1.,.58,.27),.069)
-    light('Nightstand','AREA',(-2.5,4.035,z),1.2,(1.,.64,.31),.173,(-2.5,3.7,z))
-light('Bounce','AREA',(-.61,5.92,2.11),5.5,(1.,.804,.55),.94,(-1.2,3.5,1.32))
+if suite:
+    for j in range(14):
+        x=-2.8+.21*j
+        piping([(x,3.254,.14),(x,3.254,3.02)],.001,'604430','Plank joint')
+    for edge in (-.184,.184):
+        pts=[]
+        for q in range(161):
+            u=(q/160-.5)*1.96
+            z=-.58+edge
+            t=min(math.pi/2,max(0,abs(u)-.634)/.174)
+            baseline=3.258+.533+.179*math.cos(t)-.174-max(0,abs(u)-.634-.174*math.pi/2)
+            h=baseline+.009*(1-u*u)+.0016*math.cos(12*u+1.6*z)+.0012*math.sin(17*u-3*z)+.001*math.cos(10*edge)-.0009
+            pts.append((-1.74-z-.0025*math.sin(u*6),h,1.56+math.copysign(.634+.179*math.sin(t),u) if abs(u)>.634 else 1.56+u))
+        piping(pts,.0013,'987657','Folded runner hem')
+    # Trace the actual compressed pillow perimeter in local coordinates.
+    # The narrow welt catches the light without adding wrinkles across the bed.
+    def pillow_welt(x,y,z,w,h,ry,rx,colour):
+        curve=[]
+        for k in range(4):
+            for q in range(56):
+                t=q/28-1.
+                u,b=((t,1.),(1.,-t),(-t,-1.),(-1.,t))[k]
+                px=u*w*.5*(1-.054*abs(b)**6+.011*math.cos(b*6)*abs(u)**3)
+                py=b*h*.5*(1-.065*abs(u)**6+.031*math.sin(u*6+x*11))
+                pz=py*math.sin(rx)
+                curve.append((-1.74-z+px*math.sin(ry)-pz*math.cos(ry),3.258+y+py*math.cos(rx),1.56+x+px*math.cos(ry)+pz*math.sin(ry)))
+        piping(curve+curve[:1],.0028,colour,'Linen welt')
+    for sign in (-1,1):
+        pillow_welt(sign*.3408,.66,.786,.64468,.46,.026*sign,.24,'d4c8b6')
+        pillow_welt(sign*.32234,.609,.594,.612446,.34,-.04*sign,.34,'e8dcca')
+    pillow_welt(0,.66,.401,.6248,.212,0,.23,'b49371')
+    light('Daylight','SUN',(-.459,5.54,-1),7.25,(1.,.915,.809),.038,(0.,4.85,0.))
+    light('Window','AREA',(-1.35,4.77,.017),91,(.72,.86,1.),1.78,(-1.64,4.05,1.69))
+    light('Clerestory','AREA',(-2.91,5.93,1.63),15,(.88,.94,1.),.83,(-1.72,4.1,1.6))
+    for z in (.56,2.68):
+        # The simplified shade mesh has closed ends. Model its two pools of light
+        # outside the caps to illuminate the panelling and the surface below.
+        light('Lampshade top','AREA',(-2.504,4.234,z),5.4,(1.,.645,.378),.181,(-2.782,4.528,z))
+        light('Lampshade bottom','AREA',(-2.504,4.037,z),1.85,(1.,.667,.42),.208,(-2.709,3.799,z))
+        light('Reading light','POINT',(-2.5,4.27,z),3.7,(1.,.58,.27),.069)
+        light('Nightstand','AREA',(-2.5,4.035,z),1.2,(1.,.64,.31),.173,(-2.5,3.7,z))
+    light('Bounce','AREA',(-.61,5.92,2.11),5.5,(1.,.804,.55),.94,(-1.2,3.5,1.32))
+else:
+    floor=3.25*room['floor']
+    light('Sky','SUN',(-1.2,6,-3),4.1,(1.,.94,.86),.055,(0.,3.,.8))
+    light('Front window','AREA',(1.35,floor+1.65,.19),92,(.84,.91,1.),1.58,(1.11,floor+.85,2.4))
+    light('Rear window','AREA',(1.82,floor+1.52,5.79),32,(.88,.94,1.),.87,(1.81,floor+.8,4.25))
+    light('Soft ceiling','AREA',(room['x'],floor+2.69,room['z']),32,(1.,.86,.73),.91,(room['x'],floor+.82,room['z']))
+    if room['floor']:
+        light('Study window','AREA',(-.26,4.76,5.78),52,(.9,.95,1.),.78,(-.13,4.01,4.73))
+        light('Reading lamp','AREA',(2.43,5.59,4.67),22,(1.,.87,.74),.57,(2.4,4.66,5.65))
+        light('Desk lamp','POINT',(.606,4.37,1.174),3.6,(1.,.77,.53),.09)
+    else:
+        light('Shelf','AREA',(2.57,1.59,4.62),15,(1.,.78,.58),.64,(2.332,.87,4.62))
+        light('Pendant','POINT',(1.85,1.727,1.67),16,(1.,.84,.65),.16)
+        light('Living','AREA',(-1.41,2.77,1.63),25,(1.,.86,.67),1.16,(-1.33,.42,1.83))
 s.use_nodes=True
 s.view_layers[0].use_pass_z=True
 nt=s.node_tree

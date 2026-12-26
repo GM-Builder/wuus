@@ -15,6 +15,7 @@ export function compactMesh(input, moving = [], prune = false) {
   const reserved = new Uint8Array(count);
   for (const { first, count: size } of moving) reserved.fill(1, first, first + size);
   for (let i = 0; i < count; i++) {
+    if (used && !used[i] && !reserved[i]) continue;
     const p = 8 + 44 * i,
       c = lights + 3 * i;
     const key = reserved[i] ? i : input.toString("latin1", p, p + 44) + input.toString("latin1", c, c + 3);

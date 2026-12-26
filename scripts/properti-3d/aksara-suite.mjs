@@ -10,7 +10,7 @@ const ivory = mat(9, "ffffff", .55);
 
 // Deform the cloth before baking so lighting follows the folds. Keep original
 // fabric coordinates on the underside and across the edge of the bed.
-function textile(x, y, z, w, h, d, nx, nz, material, deform, pattern = 0) {
+export function textile(x, y, z, w, h, d, nx, nz, material, deform, pattern = 0) {
   const g = new BoxGeometry(w, h, d, nx, 1, nz);
   const points = g.attributes.position;
   // Identify the lining while the sheet is still flat. At the hem even
@@ -37,7 +37,7 @@ function textile(x, y, z, w, h, d, nx, nz, material, deform, pattern = 0) {
 
 // A grid follows each rounded corner and continues across the broad faces.
 // The same vertex normals drive the light bake and the real-time shading.
-export function upholstery(x,y,z,w,h,d,m,radius,pattern) {
+export function upholstery(x,y,z,w,h,d,m,radius,pattern,rx=0) {
   const pad=pattern===6;
   const steps=4;
   const middle=pad ? [4,8,1] : [6,2,8];
@@ -73,7 +73,7 @@ export function upholstery(x,y,z,w,h,d,m,radius,pattern) {
     uv.push([pattern*64+local.x, pad ? local.y : local.z]);
   }
   const start=S.vs.length;
-  mesh(g,x,y,z,m);
+  mesh(g,x,y,z,m,0,rx);
   uv.forEach(([u,v],i)=>{S.vs[start+i].u=u; S.vs[start+i].v=v;});
 }
 
@@ -273,10 +273,10 @@ function planter(x,y,z) {
 export function filterSuiteLight(light, first, charts) {
   const selected=new Set();
   S.vs.forEach(({p,m,chart,lit},i)=>{
-    if(m.tile===9 && !chart && !lit && p.y>3.38 && p.y<4.47) selected.add(i);
+    if(m.tile===9 && !chart && !lit && p.y<5.92 && p.z>0 && p.z<5.91) selected.add(i);
   });
   filterInteriorLight(light, first, charts, S, selected, ({p,m})=>
-    [0,2,6].includes(m.tile) && Math.abs(p.x)<3.2 && p.z<6.1);
+    [0,1,2,4,6,9,12].includes(m.tile) && Math.abs(p.x)<3.2 && p.z<6.1);
 }
 
 // The Sela/Nara exporter packs materials differently. Supply its own selection

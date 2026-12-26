@@ -5,14 +5,14 @@ const {PI} = Math;
 
 // Keep the distance between the two long walls independent of table and rug size.
 export function living({wall, seat, z, length, centre, y=0, tvZ=z, tableZ=z, wood=M.teak,
-  fabric=M.linen, accent=M.linenSage, compact=false, screen=1.46, panel=M.oakLight}) {
+  fabric=M.linen, accent=M.linenSage, compact=false, screen=1.46, panel=M.oakLight,upholstery,textile}) {
   const depth = compact ? .72 : .8;
   const left = wall + .46, right = seat - depth/2;
   const width = right - left;
   const size = Math.min(.74, width * .42);
   const rugWidth = Math.min(width + .34, 2.28);
-  rug(right - rugWidth/2 + .24, z, rugWidth, length+.08, 0, M.linenSand, accent, y+.011);
-  sofa(seat, z, length, depth, PI/2, {y, fabric, accent, accent2: compact ? null : M.linenSand, leg:wood});
+  rug(right - rugWidth/2 + .24, z, rugWidth, length+.08, 0, M.linenSand, accent, y+.011,textile);
+  sofa(seat, z, length, depth, PI/2, {y, upholstery, fabric, accent, accent2: compact ? null : M.linenSand, leg:wood});
   // Full-height millwork stops below the ceiling. Keep the trim behind the screen.
   box(wall+.022, y+1.23, tvZ, .042, 2.46, screen+.10, panel);
   for (let i=0; i<5; i++)

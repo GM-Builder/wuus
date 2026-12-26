@@ -1,4 +1,5 @@
-import { filterSurface,finish,solar,vertexFinish,fragmentStart,fragmentFinish,detailRatio,lightDevice } from "../finish.js";
+import { slidePosition } from "./walk.mjs";
+import { foliagePixels,filterSurface,finish,solar,vertexFinish,fragmentStart,fragmentFinish,detailRatio,lightDevice } from "../finish.js";
 // Small WebGL2 renderer with a CPU/WebAssembly fallback. The vertex layout,
 // gzip payload and lightmap channels follow the original WUUS tour engine;
 // this build uses the collection's own atlas, detail layers and generic camera.
@@ -53,14 +54,24 @@ function entryMotion(plan, vb, upload) {
   const closed=vb.slice(first*11,(first+count)*11);
   const open=closed.slice();
   let previous=0;
+  const sliders=hinge.sliders || [];
+  const offsets=sliders.map(()=>0);
   return (camera)=>{
     const distance=Math.hypot(camera.x-x-.46,camera.z-z);
     const t=camera.y<3 ? Math.max(0,Math.min(1,(2.25-distance)/1.1)) : 0;
-    if (t===previous) return;
+    let changed=t!==previous;
+    for(const [j,d] of sliders.entries()){
+      const shift=slidePosition(camera,d);
+      if(offsets[j]===shift) continue;
+      offsets[j]=shift;
+      changed=true;
+      for(let k=d.offset*11;k<(d.offset+d.count)*11;k+=11)open[k]=closed[k]+shift;
+    }
+    if (!changed) return;
     previous=t;
     const angle=t*t*(3-2*t)*Math.PI*.5;
     const cos=Math.cos(angle),sin=Math.sin(angle);
-    for(let i=0;i<open.length;i+=11){
+    for(let i=0;i<(hinge.frontCount??count)*11;i+=11){
       const dx=closed[i]-x,dz=closed[i+2]-z;
       open[i]=x+dx*cos-dz*sin;
       open[i+2]=z+dx*sin+dz*cos;
@@ -118,13 +129,13 @@ async function glEngine(canvas, gl, suite, invalidate) {
     ${fragmentStart}
 
       vec3 view=normalize(world-eye);
-      if(layer>=26){
-        vec4 plant=texture(garden,vec3(texuv,float(layer-26)));
-        if(plant.a<.475)discard;
-      }
       vec3 albedo;
       if(layer==21) albedo=texture(sky,texuv).rgb;
-      else if(layer>=26) albedo=texture(garden,vec3(texuv,float(layer-26))).rgb;
+      else if(layer>=26){
+        vec4 plant=texture(garden,vec3(texuv,float(layer-26)));
+        if(plant.a<.5)discard;
+        albedo=plant.rgb/plant.a;
+      }
       else if(layer>=22){
         albedo=texture(detail,vec3(texuv,float(layer-22))).rgb;
         if(layer==23){
@@ -203,7 +214,7 @@ async function glEngine(canvas, gl, suite, invalidate) {
       if (!current) {
         tex(0, mat, 256, 256, 21);
         tex(3, detail, 512, 512, 4);
-        tex(4, garden, 384, 384, 9);
+        tex(4, foliagePixels(garden), 384, 384, 9);
       }
       current = mesh;
       tex(1, light, 2048, 2048);
@@ -216,7 +227,7 @@ async function glEngine(canvas, gl, suite, invalidate) {
       gl.uniform3f(eye, c.x, c.y, c.z);
       gl.uniform4f(turn, Math.cos(c.a), Math.sin(c.a), Math.cos(c.p), Math.sin(c.p));
       gl.uniform2f(focal, f * 2 / w, f * 2 / h);
-      capture?.(c.studio && c.suite);
+      capture?.(c.studio ? c.detailRoom : null);
       moveEntry?.(c);
       finishPass.draw(w,h,c,time || 0,count);
     },
@@ -262,7 +273,7 @@ async function softEngine(canvas) {
       active=null;
     },
     draw(w, h, f, c) {
-      select(c.y>=house.plan.floors[1].y?1:0);
+      select(c.floor??0);
       moveEntry?.(c);
       const start = draw(w, h, f, c.x, c.y, c.z, c.a, c.p, 0, 0, 0, c.shift || 0, 0);
       if (!data || data.width !== w || data.height !== h) data = new ImageData(new Uint8ClampedArray(memory.buffer, start, w * h * 4), w, h);

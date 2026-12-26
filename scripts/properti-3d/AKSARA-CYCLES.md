@@ -1,10 +1,10 @@
-# Kamar utama Aksara
+# Detail interior Rumah Aksara
 
 Pilih Detail tinggi di panel pencahayaan. Pengaturan ini berlaku untuk semua ruang dan waktu di empat tur yang mendukung WebGL2. Tautan lokal langsung memakai `/tours/koleksi/index.html?id=aksara&room=kamar-utama&detail=tinggi`.
 
 ## Produksi ulang dari model tur
 
-Jalankan dari direktori webuntukusaha dengan Python 3.11 terisolasi, bpy 4.5.4, NumPy 1.26.4 dan Pillow. Gunakan aset Aksara yang sudah dibuat oleh rumah-aksara.mjs. Ganti lokasi keluaran bila ingin menyimpan versi sebelumnya. Langkah terakhir memperbarui delapan berkas aksara-*.webp dan aksara-*.wgs di public/tours/koleksi.
+Jalankan dari direktori webuntukusaha dengan Python 3.11 terisolasi, bpy 4.5.4, NumPy 1.26.4 dan Pillow. Gunakan aset Aksara yang sudah dibuat oleh rumah-aksara.mjs. Ganti lokasi keluaran bila ingin menyimpan versi sebelumnya. Setiap sudut menghasilkan sepasang berkas WebP dan WGS di public/tours/koleksi. Saat mengubah satu ruang, ulangi proses untuk sudut yang memperlihatkan perubahan tersebut.
 
 ```powershell
 node scripts/properti-3d/aksara-surfaces.mjs scripts/properti-3d/source/aksara-material.png
@@ -15,10 +15,24 @@ $out = '../outputs/properti-3d/uji/cycles/standar-kamar'
 & $py scripts/properti-3d/aksara-cycles.py --out "$out/left" --width 1280 --samples 18 --offset -0.2 --fov 84
 & $py scripts/properti-3d/aksara-cycles.py --out "$out/right" --width 1280 --samples 18 --offset 0.2 --fov 84
 & $py scripts/properti-3d/pack-gaussians.py $out
+$ruang = '../outputs/properti-3d/uji/cycles/ruang'
+foreach ($id in 'tamu','makan','dapur','kerja','baca','kamar-anak','kamar-mandi','mandi-atas') {
+  & $py scripts/properti-3d/aksara-cycles.py --room $id --out "$ruang/$id" --width 1024 --samples 12
+  if ($LASTEXITCODE) { throw "Periksa render $id" }
+  & $py scripts/properti-3d/pack-gaussians.py $ruang --room $id
+  if ($LASTEXITCODE) { throw "Periksa data $id" }
+}
+node scripts/properti-3d/check-layout.mjs
 node scripts/properti-3d/check-aksara-detail.mjs
 ```
 
-## Kamar utama dalam tur interaktif
+## Ruang dalam tur interaktif
+
+Pada mode Detail tinggi, setiap titik interior punya pasangan warna dan kedalaman sendiri. Hanya satu pasangan aktif di GPU. Delapan titik tambahan memakai 1024 × 576 piksel. Periksa dari sudut tetap dan saat berkeliling karena bagian yang tidak tertangkap kamera Cycles memakai bahan dan pencahayaan interaktif saja.
+
+Kedua kamar mandi menggunakan pintu kayu geser yang bereaksi pada jarak dan lantai pengunjung. Saat berada di dekat wastafel, pantulan dinding mengambil alih proses pantulan lantai. Di mode hemat tanpa WebGL2, cermin menggunakan warna dasar. Uji dengan bergerak ke samping agar pergeseran pantulan mudah dilihat.
+
+Uji tangga dari ruang tamu, belok kiri di bordes, lalu naik ke selasar. Lakukan juga perjalanan sebaliknya. Lewati carport ke jalan depan lalu susuri jalur kanan ke taman belakang. Periksa tinggi kamera di belakang tangga dan posisi penanda denah. Setelah pemeriksaan, jalankan `python scripts/properti-3d/render_posters.py` dari akar webuntukusaha dengan tur lokal di port 43187 untuk memperbarui sepuluh gambar cadangan.
 
 Gunakan `/tours/koleksi/index.html?id=aksara&room=kamar-utama&suasana=malam` untuk meninjau seprai dengan lampu menyala. Tanpa parameter suasana, tur tetap dimulai pada sore hari. Seluruh suasana menggunakan geometri interaktif.
 

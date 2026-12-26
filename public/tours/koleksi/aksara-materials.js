@@ -1,40 +1,7 @@
 import { linenFinish } from '../linen.js';
 export { clothVertex } from '../linen.js';
 export { surfaceDetail, bindCapture } from "./gaussian.js";
-// Only the Aksara viewer imports this layer. Coordinates are in metres in
-// the room or in the original unrolled cloth UVs, never in screen space.
-// Four isolated layers avoid texture bleeding at the edges of mip levels.
-// Keep the previous atlas as a fallback when this optional request fails.
-export async function surfaceLayers(gl,program,compact,filter) {
-  const board=new Image();
-  board.src=new URL("./aksara-surfaces.webp",import.meta.url).href;
-  let data;
-  const size=compact?300:600;
-  try {
-    await board.decode();
-    const canvas=document.createElement("canvas");
-    canvas.width=size;
-    canvas.height=4*size;
-    const ctx=canvas.getContext("2d");
-    ctx.drawImage(board,0,0,size,size*4);
-    data=ctx.getImageData(0,0,size,size*4).data;
-  } catch {
-    data=null;
-  }
-  const n=data ? size : 1;
-  gl.activeTexture(gl.TEXTURE10);
-  const dst=gl.TEXTURE_2D_ARRAY;
-  gl.bindTexture(dst,gl.createTexture());
-  gl.texImage3D(dst,0,gl.RGBA8,n,n,4,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
-  gl.texParameteri(dst,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
-  gl.texParameteri(dst,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);
-  gl.texParameteri(dst,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-  gl.generateMipmap(dst);
-  filter(gl,dst);
-  gl.uniform1i(gl.getUniformLocation(program,"hasFinish"),data?1:0);
-  gl.uniform1i(gl.getUniformLocation(program,"finishTiles"),10);
-  gl.activeTexture(gl.TEXTURE0);
-}
+export { surfaceLayers } from "../surface-layers.js";
 
 export const linenSelector = `
 #define CUSTOM_CLOTH
@@ -63,7 +30,22 @@ vec3 suiteSurface(vec3 light,vec3 albedo,vec3 view) {
   vec3 lit=light*tint;
   vec3 n=normalize(cross(dFdx(world),dFdy(world)));
   if(dot(n,view)>0.)n=-n;
+  // The lawn used the same white swatch as flat paint. Keep this treatment
+  // on the ground only. Reuse the existing filtered noise at three scales.
+  if(layer==15 && abs(world.y+.282)<.001 && n.y>.9) {
+    vec2 p=world.xz;
+    float tufts=texture(surfaces,vec3(p*vec2(.34,.59),15.)).a-.5;
+    float variation=texture(surfaces,vec3(p*.043,15.)).a-.5;
+    float patches=texture(surfaces,vec3(p*.007,15.)).a-.5;
+    float edge=min(3.92-abs(p.x),min(8.99-p.y,p.y-6.02));
+    float shade=.72+.28*smoothstep(0.,.69,edge);
+    return lit*vec3(.68,.728,.561)*shade*(1.+.48*tufts+.19*variation+.085*patches);
+  }
   if (fineLinen()) {
+    if(texuv.x>96. && texuv.x<160.){
+      vec2 wool=world.xz*1.18;
+      return lit*vec3(.928,.915,.902)*(1.+weave(wool,false,true));
+    }
     vec3 cotton=pressedCotton(lit*vec3(.954,.951,.944),normalize(clothNormal),view);
     if(hasFinish){
       // Use restrained detail on white linen, more relief on the foot runner.
