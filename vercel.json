@@ -1,5 +1,5 @@
 {
   "git": {
-    "deploymentEnabled": { "codex/aksara-review": false, "main": false }
+    "deploymentEnabled": { "codex/aksara-review": false }
   }
 }
